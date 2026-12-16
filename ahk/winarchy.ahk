@@ -2210,7 +2210,7 @@ LWin up::
 ; Super+Alt+Space, so it is always one key away (the launcher is still Alt+Space).
 if Env("takeOverWinSpace", "1") = "1" {
     SpaceMenu := (*) => OpenMenu("root")                           ; Omarchy menu
-    SpaceLauncher := (*) => Send(Env("flowHotkey", "!{Space}"))    ; app launcher (Flow Launcher)
+    SpaceLauncher := (*) => OpenFlowLauncher()
     Hotkey "#Space", Env("superSpace", "menu") = "launcher" ? SpaceLauncher : SpaceMenu
     Hotkey "#!Space", Env("superSpace", "menu") = "launcher" ? SpaceMenu : SpaceLauncher
     Hotkey "#^Space", (*) => OpenMenu("background")                ; background picker
@@ -2218,6 +2218,21 @@ if Env("takeOverWinSpace", "1") = "1" {
     Hotkey "#+Space", (*) => ToggleBar()                           ; top bar
 } else
     Hotkey "#!Space", (*) => OpenMenu("root")                      ; Omarchy menu
+
+; Do not synthesize Alt+Space while Super is down: that can open the other menu
+; binding. A second Flow invocation brings the existing launcher to the front.
+OpenFlowLauncher() {
+    if WinActive("ahk_exe Flow.Launcher.exe")
+        return Send("{Esc}")
+    if !(flow := Env("flow"))
+        return Send(Env("flowHotkey", "!{Space}"))
+    previous := WinExist("A")
+    Run('"' flow '"')
+    ; The tray process can show its search box without receiving keyboard focus.
+    DetectHiddenWindows false
+    if (hwnd := WinWait("ahk_exe Flow.Launcher.exe", , 2)) && WinActive(previous)
+        try WinActivate(hwnd)
+}
 
 ; Herdr (Omarchy's terminal workspace). Windows keeps Super+Ctrl+Return for Narrator,
 ; so winarchy apply switches that shortcut off (Set-NarratorShortcut) for this to win.
