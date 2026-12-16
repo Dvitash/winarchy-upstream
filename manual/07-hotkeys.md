@@ -8,7 +8,8 @@ Winarchy is keyboard-first, with Omarchy's keys wherever Windows allows them. `S
 |---|---|
 | `Super + Space` | The Omarchy menu |
 | `Super + Alt + Space` | The app launcher (Flow Launcher) |
-| `Super + Escape` | System: lock, suspend, reboot, shut down |
+| `Super + Escape` or `` Super + ` `` | Toggle the OMP console |
+| `Super + Shift + Escape` | System: lock, suspend, reboot, shut down |
 | `Super + K` | Keybindings |
 | `Super + Ctrl + Space` | Background selector |
 | `Super + Ctrl + Shift + Space` | Theme selector |
@@ -25,7 +26,7 @@ Winarchy is keyboard-first, with Omarchy's keys wherever Windows allows them. `S
 | `Super + Tab` / `Super + Shift + Tab` | Next / previous workspace |
 | `Super + Ctrl + Tab` | The workspace you were on before |
 | `Super + scroll wheel` | Next / previous workspace |
-| `Super + S` or `` Super + ` `` | The scratchpad |
+| `Super + S` | The scratchpad |
 | `Super + Alt + S` or `` Super + Shift + ` `` | Send the window to the scratchpad |
 | `Super + Shift + Alt + Arrows` | Move the whole workspace to another monitor |
 | `Ctrl + Alt + Tab` | Focus the next monitor (add `Shift` for the previous one) |

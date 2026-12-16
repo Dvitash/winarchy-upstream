@@ -93,6 +93,8 @@ window_rules:
       # winarchy screensaver windows (one per monitor).
       - window_title: { equals: 'Omarchy Screensaver' }
         window_process: { equals: 'WindowsTerminal' }
+      - window_title: { equals: 'OMP Console' }
+        window_process: { equals: 'WindowsTerminal' }
       # Windows system prompts (permission dialogs + their screen dim).
       - window_process: { equals: 'PickerHost' }
       - window_title: { regex: '[Pp]icture.in.[Pp]icture' }
@@ -181,7 +183,7 @@ keybindings:
 
   # --- Scratchpad (approximation) -----------------------------------------
   - commands: ['focus --workspace scratch']
-    bindings: ['lwin+s', 'lwin+oem_tilde']
+    bindings: ['lwin+s']
   - commands: ['move --workspace scratch']
     bindings: ['lwin+alt+s', 'lwin+shift+oem_tilde']
 

@@ -7,6 +7,7 @@ Persistent()
 #Include lib\network.ahk
 #Include lib\compose.ahk
 #Include lib\widgets.ahk
+#Include lib\agent-console.ahk
 
 ; Omarchy extras that GlazeWM can't do itself: the bar's screen space, menus,
 ; toggles, panels, capture, drag, clipboard and utility keys.
@@ -2249,7 +2250,9 @@ if BlockMinimize {
 }
 
 ; Omarchy menus (Zebar menu widget)
-#Escape::OpenMenu("system")           ; lock / suspend / restart / shutdown
+$#SC029::ToggleAgentConsole()         ; intercept Windows Terminal's own Quake shortcut
+$#Escape::ToggleAgentConsole()
+#+Escape::OpenMenu("system")          ; lock / suspend / restart / shutdown
 #k::OpenMenu("keys")                  ; keybindings
 #^c::OpenMenu("capture")              ; capture (also the way in without a PrtScn key)
 #^o::OpenMenu("toggle")
