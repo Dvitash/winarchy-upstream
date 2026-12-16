@@ -12,15 +12,15 @@ BeforeAll {
 
 Describe 'Workspace split' {
     It 'puts five on one monitor' {
-        $l = Get-WorkspaceLayout 1 'auto'
+        $l = Get-WorkspaceLayout 1 'auto' | Where-Object keepAlive
         $l.Count | Should -Be 5
         ($l | Where-Object monitor -ne 0).Count | Should -Be 0
     }
     It 'splits 5/5 on two monitors' {
-        (Get-WorkspaceLayout 2 'auto' | Group-Object monitor | ForEach-Object Count) -join ',' | Should -Be '5,5'
+        (Get-WorkspaceLayout 2 'auto' | Where-Object keepAlive | Group-Object monitor | ForEach-Object Count) -join ',' | Should -Be '5,5'
     }
     It 'gives three monitors independent slots with unique names' {
-        $layout = Get-WorkspaceLayout 3 'auto'
+        $layout = Get-WorkspaceLayout 3 'auto' | Where-Object keepAlive
         ($layout.name -join ',') | Should -Be (1..15 -join ',')
         foreach ($m in 0..2) {
             (($layout | Where-Object monitor -eq $m).label -join ',') | Should -Be '1,2,3,4,5'
@@ -45,11 +45,21 @@ Describe 'Workspace monitors' {
         }
     }
     It 'reads the bindings from the workspaces section only' {
-        $b = @(Get-WorkspaceBindings $yaml)
+        $b = @(Get-WorkspaceBindings $yaml | Where-Object keepAlive)
         ($b | ForEach-Object { "$($_.name)@$($_.monitor)" }) -join ' ' | Should -Be '1@0 2@0 3@0 4@0 5@0 6@1 7@1 8@1 9@1 10@1'
-        @($b | Where-Object keepAlive).Count | Should -Be 10
         Get-BoundMonitorCount $yaml | Should -Be 2
         Get-BoundMonitorCount '' | Should -Be 0
+    }
+    It 'can open two fullscreen windows per monitor without activating empty slots on startup' {
+        $bindings = Get-WorkspaceBindings $yaml
+        foreach ($m in 0..1) {
+            foreach ($slot in 1..2) {
+                $space = @($bindings | Where-Object name -eq "fs$m-$slot")
+                $space.Count | Should -Be 1
+                $space[0].monitor | Should -Be $m
+                $space[0].keepAlive | Should -BeFalse
+            }
+        }
     }
     It 'keeps the split while a monitor sleeps, unless asked to re-split' {
         Get-LayoutMonitorCount 1 2 | Should -Be 2

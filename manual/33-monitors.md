@@ -1,6 +1,6 @@
 # Monitors
 
-Each monitor has five workspaces, numbered 1 through 5.
+Each monitor has five regular workspaces, numbered 1 through 5. With the default split, fullscreen apps and games get temporary workspaces on the same monitor, labeled `F1` through `F10`. Click the label on the bar to return to the app, or press `Super + Ctrl + Tab` to switch back to the last workspace. Leaving fullscreen returns the app to its original workspace. Maximized windows stay put.
 
 `Super + 1..5` switches workspaces on the focused monitor. Add `Shift` to move the window and follow it, or `Shift + Alt` to send it without switching. `Ctrl + Alt + Tab` focuses the next monitor (add `Shift` for the previous one).
 

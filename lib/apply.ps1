@@ -2,6 +2,8 @@
 # paths.json, so the same code fits any machine (monitors, DPI, apps, paths).
 
 # --- workspaces -------------------------------------------------------------------
+# GlazeWM can only activate names declared in its config. These stay inactive until used.
+$FullscreenSlots = 10
 # GlazeWM needs unique names. Each monitor shows its own labels 1 through 5.
 # config.workspaces can instead map monitor positions to names: { "1": ["1","2"], "2": [...] }.
 function Get-WorkspaceLayout([int]$monitorCount, $spec = 'auto') {
@@ -19,6 +21,11 @@ function Get-WorkspaceLayout([int]$monitorCount, $spec = 'auto') {
     for ($m = 0; $m -lt $monitorCount; $m++) {
         for ($i = 1; $i -le 5; $i++) {
             $list.Add(@{ name = [string]($m * 5 + $i); label = "$i"; monitor = $m; keepAlive = $true })
+        }
+    }
+    for ($m = 0; $m -lt $monitorCount; $m++) {
+        for ($i = 1; $i -le $FullscreenSlots; $i++) {
+            $list.Add(@{ name = "fs$m-$i"; label = "F$i"; monitor = $m; keepAlive = $false })
         }
     }
     $list
@@ -281,6 +288,7 @@ function Write-AhkIni($p, $cfg) {
             gameFocusGuard = [int]($cfg.gameFocusGuard -ne $false)
             openOnHoveredMonitor = [int]($cfg.openOnHoveredMonitor -ne $false)
             localWorkspaces = [int]($cfg.glazewmManaged -ne $false -and $cfg.workspaces -isnot [hashtable])
+            fullscreenSlots = $FullscreenSlots
             focusFollowsCursor = [int]($cfg.focusFollowsCursor -ne $false)
             autoTiling = [int]($cfg.autoTiling.enabled -ne $false)
             # Keys your own Startup scripts have (lib/keys.ps1): BindUnlessUser leaves them be.

@@ -8,6 +8,7 @@ Persistent()
 #Include lib\compose.ahk
 #Include lib\widgets.ahk
 #Include lib\agent-console.ahk
+#Include lib\fullscreen.ahk
 
 ; Omarchy extras that GlazeWM can't do itself: the bar's screen space, menus,
 ; toggles, panels, capture, drag, clipboard and utility keys.
@@ -108,7 +109,9 @@ DllCall("Wtsapi32\WTSRegisterSessionNotification", "ptr", A_ScriptHwnd, "uint", 
 ; Games: see "Games and fullscreen apps" below.
 GameMode := Env("gameMode", "1") = "1"
 Games := Map()            ; game windows seen in front: hwnd -> process name
-GameHome := Map()         ; hwnd -> name of the workspace the game belongs to (HomeWorkspace)
+GameHome := Map()         ; workspace for games and other fullscreen windows ignored by GlazeWM
+FullscreenHomes := Map()  ; hwnd -> temporary workspace and return address
+FullscreenChanging := false
 GameParked := Map()       ; hwnd -> tick: minimized by GameWorkspaceSync (its workspace was left)
 BusyUntil := 0            ; a game / fullscreen app was in front until a moment ago
 BarBusyUntil := 0         ; the same, for repairing the bar: see BarHeldBack
@@ -177,7 +180,8 @@ OnExit UnhookForeground
 ; GameWorkspaceSync does (see "Games stay on their workspace"). Woken by focus changes and
 ; by GlazeWM cloaking/uncloaking windows (hide_method: cloak) - only while a game is open.
 WorkspaceHooks := []
-if GameMode {
+LocalWorkspaces := Env("localWorkspaces", "0") = "1"
+if GameMode || LocalWorkspaces {
     cb := CallbackCreate(OnWorkspaceEvent, "F", 7)
     WorkspaceHooks.Push(DllCall("SetWinEventHook", "uint", 0x0003, "uint", 0x0003, "ptr", 0, "ptr", cb
         , "uint", 0, "uint", 0, "uint", 0x0002, "ptr"))   ; EVENT_SYSTEM_FOREGROUND, WINEVENT_SKIPOWNPROCESS
@@ -190,8 +194,8 @@ OnExit UnhookWorkspace
 ; count is - a second monitor can be plugged in later; HoverPlaceWindow is the one that
 ; decides there is nothing to do.
 HoverPlace := Env("openOnHoveredMonitor", "1") = "1"
-LocalWorkspaces := Env("localWorkspaces", "0") = "1"
 if LocalWorkspaces {
+    RecoverFullscreenHomes()
     Loop 5 {
         Hotkey("<#" A_Index, SwitchLocalWorkspace.Bind(1, A_Index))
         Hotkey("<#+" A_Index, SwitchLocalWorkspace.Bind(2, A_Index))
@@ -1226,10 +1230,12 @@ GapsOn() {
 
 ; Topmost bar, but a fullscreen window (Super+F, video, game) may cover it.
 FullscreenWatch() {
-    global BarEnabled, BusyUntil, BarBusyUntil, DisplayPending, Games
+    global BarEnabled, BusyUntil, BarBusyUntil, DisplayPending, GameHome, LocalWorkspaces
     static lastHomeCheck := 0
     PerMonitorDpi()
     covered := CoveredMonitors()
+    if LocalWorkspaces
+        SyncFullscreenHomes(covered)
     if covered.Count || GameRunning() || D3DFullscreen()
         BarBusyUntil := A_TickCount + 5000
     if covered.Count || GameRunning() || FullscreenState()
@@ -1245,10 +1251,10 @@ FullscreenWatch() {
     ; switch, but going from a workspace that held only the game to an empty one cloaks
     ; nothing and may not move the focus. So also look now and then while a game is in
     ; front, or while the desktop is (a game to bring back) - not on every 400ms tick.
-    if Games.Count && A_TickCount - lastHomeCheck > 1500 {
+    if GameHome.Count && A_TickCount - lastHomeCheck > 1500 {
         fg := WinExist("A"), fgCls := ""
         try fgCls := WinGetClass("A")
-        if Games.Has(fg) || fgCls = "" || fgCls ~= "^(Progman|WorkerW)$" {
+        if GameHome.Has(fg) || fgCls = "" || fgCls ~= "^(Progman|WorkerW)$" {
             lastHomeCheck := A_TickCount
             GameWorkspaceSync()
         }
@@ -1413,6 +1419,9 @@ RestoreMinimizeBox(hwnd) {
 ; usually can't be minimized anyway), games (exclusive fullscreen auto-minimizes on
 ; losing focus), Playnite/Steam Big Picture, and config "minimizeAllowed".
 IsMinimizeAllowed(hwnd) {
+    global GameHome
+    if GameHome.Has(hwnd)
+        return true
     try {
         if !IsRestorableWindow(hwnd)
             return true
@@ -1836,14 +1845,13 @@ HomeWorkspace(hwnd, info := 0, json := "") {
     return ""
 }
 
-; [{id, name, displayed, x, y, w, h}] from `glazewm query workspaces`. A workspace's own
-; fields follow its children: "isDisplayed" is workspace-only (a window has
-; "displayState"), so the first one after a workspace's id is that workspace's.
+; GlazeWM puts the workspace's own focus flag immediately before isDisplayed,
+; after the child windows and their individual focus flags.
 WorkspaceList(json) {
     list := [], p := 1
-    while p := RegExMatch(json, '"type":"workspace","id":"([^"]+)","name":"([^"]+)"[\s\S]*?"isDisplayed":(true|false),"width":(-?\d+),"height":(-?\d+),"x":(-?\d+),"y":(-?\d+)', &m, p) {
-        list.Push({id: m[1], name: m[2], displayed: m[3] = "true"
-            , w: Integer(m[4]), h: Integer(m[5]), x: Integer(m[6]), y: Integer(m[7])})
+    while p := RegExMatch(json, '"type":"workspace","id":"([^"]+)","name":"([^"]+)"[^{}]*?"parentId":"([^"]+)","children":\[(\]?)[\s\S]*?"hasFocus":(true|false),"isDisplayed":(true|false),"width":(-?\d+),"height":(-?\d+),"x":(-?\d+),"y":(-?\d+)', &m, p) {
+        list.Push({id: m[1], name: m[2], monitor: m[3], empty: m[4] = "]", focused: m[5] = "true", displayed: m[6] = "true"
+            , w: Integer(m[7]), h: Integer(m[8]), x: Integer(m[9]), y: Integer(m[10])})
         p += m.Len
     }
     return list
@@ -1860,24 +1868,24 @@ UnhookWorkspace(*) {
 ; Focus changed or GlazeWM (un)cloaked a window: maybe a workspace switch. Nothing to do
 ; unless a game is open; a burst of events (a switch cloaks every window) is one check.
 OnWorkspaceEvent(hWinEventHook, event, hwnd, idObject, idChild, *) {
-    global Games
-    if idObject = 0 && Games.Count
+    global Games, GameHome
+    if idObject = 0 && (Games.Count || GameHome.Count)
         SetTimer GameWorkspaceSync, -150
 }
 
 GameWorkspaceSync() {
-    global Games, GameHome, GameParked
-    static running := false
-    if running {                                  ; a query is in flight: look again after
+    global Games, GameHome, GameParked, FullscreenChanging
+    if FullscreenChanging {                      ; a query is in flight: look again after
         SetTimer GameWorkspaceSync, -300
         return
     }
     PruneGames()
-    if !Games.Count
+    if !Games.Count && !GameHome.Count
         return
-    running := true
+    FullscreenChanging := true
     try {
-        list := WorkspaceList(GlazeQuery("workspaces"))
+        json := GlazeQuery("workspaces")
+        list := WorkspaceList(json)
         shown := Map()
         for w in list
             shown[w.name] := w.displayed
@@ -1886,16 +1894,14 @@ GameWorkspaceSync() {
         desktop := fgCls = "" || fgCls ~= "^(Progman|WorkerW)$"
         parked := false
         DetectHiddenWindows true
-        for hwnd, name in (list.Length ? Games.Clone() : Map()) {
+        for hwnd in Games
+            if list.Length && !GameHome.Has(hwnd) && (home := HomeWorkspace(hwnd, 0, json))
+                GameHome[hwnd] := home
+        for hwnd, ws in GameHome.Clone() {
             if !DllCall("IsWindow", "ptr", hwnd)
                 continue
+            name := Games.Get(hwnd, hwnd)
             minimized := DllCall("IsIconic", "ptr", hwnd)
-            if !GameHome.Has(hwnd) {                  ; not known yet (it was minimized)
-                if !minimized && (home := HomeWorkspace(hwnd))
-                    GameHome[hwnd] := home
-                continue
-            }
-            ws := GameHome[hwnd]
             if !shown.Has(ws)                         ; that workspace is gone (config changed)
                 continue
             if !shown[ws] {
@@ -1929,7 +1935,7 @@ GameWorkspaceSync() {
         if parked
             SetTimer FocusGlazeWindow, -250
     }
-    running := false
+    FullscreenChanging := false
 }
 
 ; After a game is parked, Windows hands the foreground to whatever is next in z-order
@@ -2809,11 +2815,10 @@ OpenMenu(route) {
 
 SwitchLocalWorkspace(kind, slot, *) {
     global GlazeCli
-    ; Match the workspace's focus flag, not a child window's.
-    json := GlazeQuery("workspaces")
-    for entry in StrSplit(json, '"type":"workspace",') {
-        if InStr(entry, '"hasFocus":true,"isDisplayed":true') && RegExMatch(entry, '^"id":"[^"]+","name":"(\d+)"', &m) {
-            name := ((Integer(m[1]) - 1) // 5) * 5 + slot
+    list := WorkspaceList(GlazeQuery("workspaces"))
+    for ws in list {
+        if ws.focused && (group := WorkspaceGroup(ws, list)) >= 0 {
+            name := group * 5 + slot
             if kind != 1 && RunWait('"' GlazeCli '" command move --workspace ' name, , "Hide")
                 return
             if kind != 3
