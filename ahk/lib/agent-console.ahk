@@ -1,13 +1,9 @@
-; Use a fixed tab title so a Winarchy reload can find an existing session, even
-; while it's hidden. The agent owns the terminal until the user actually exits.
+; The agent owns the terminal until the user exits it or closes it with Super+W.
 ToggleAgentConsole() {
     static opening := false, previous := 0
     if opening
         return
-    SetTitleMatchMode 3
-    DetectHiddenWindows true
-    target := "OMP Console ahk_exe WindowsTerminal.exe"
-    hwnd := WinExist(target)
+    hwnd := AgentConsoleWindow()
     if hwnd && WinActive(hwnd) {
         AgentShade()
         WinHide(hwnd)
@@ -27,12 +23,14 @@ ToggleAgentConsole() {
             dir := EnvGet("USERPROFILE") "\Work"
             DirCreate(dir)
             Run('wt.exe -w new --focus new-tab --title "OMP Console" --suppressApplicationTitle -d "' dir '" "' exe '"')
-            hwnd := WinWait(target, , 10)
+            SetTitleMatchMode 3
+            hwnd := WinWait("OMP Console ahk_exe WindowsTerminal.exe", , 10)
         } finally {
             opening := false
         }
         if !hwnd
             return Osd("Windows Terminal did not open the OMP console", 2500)
+        DllCall("SetProp", "ptr", hwnd, "str", "WinarchyAgentConsole", "ptr", 1)
     }
     SetWinDelay -1
     MonitorGetWorkArea(mon, &l, &t, &r, &b)
@@ -50,6 +48,23 @@ ToggleAgentConsole() {
         WinSetAlwaysOnTop(true, hwnd)
     }
 }
+
+; The console's window, even while hidden. omp renames the window to its session's title
+; (--suppressApplicationTitle doesn't stop it), so the console is tagged with a window
+; property when it opens; the title only finds one that is not named yet (an older
+; Winarchy opened it), which is then tagged. Window properties outlive a Winarchy reload.
+AgentConsoleWindow() {
+    DetectHiddenWindows true
+    for hwnd in WinGetList("ahk_exe WindowsTerminal.exe")
+        if IsAgentConsole(hwnd)
+            return hwnd
+    SetTitleMatchMode 3
+    if hwnd := WinExist("OMP Console ahk_exe WindowsTerminal.exe")
+        DllCall("SetProp", "ptr", hwnd, "str", "WinarchyAgentConsole", "ptr", 1)
+    return hwnd
+}
+
+IsAgentConsole(hwnd) => !!DllCall("GetProp", "ptr", hwnd, "str", "WinarchyAgentConsole", "ptr")
 
 ; Clear the dimmer on focus loss, close, or minimize. Never intercept a click
 ; meant for the workspace underneath the console.

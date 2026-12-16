@@ -134,9 +134,8 @@ binding_modes: []
 
 keybindings:
   # --- Window state -------------------------------------------------------
-  - commands: ['close']
-    bindings: ['lwin+w', 'lwin+q']
-  # SUPER+J (togglesplit) is handled in winarchy.ahk: it flips the existing
+  # SUPER+W / SUPER+Q (close) and SUPER+J (togglesplit) are handled in winarchy.ahk:
+  # GlazeWM's close can't reach the windows it ignores, and SUPER+J flips the existing
   # layout, which a plain binding here can't target.
   - commands: ['toggle-floating --centered']
     bindings: ['lwin+t']

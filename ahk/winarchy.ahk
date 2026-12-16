@@ -211,6 +211,7 @@ if HoverPlace {
 ; The monitor you are working on - under the pointer, or where keyboard focus went since
 ; (see "The monitor you are working on" below). New windows, the menu and OSDs use it.
 PointerMovedAt := 0               ; A_TickCount of the pointer's last movement
+ForegroundAt := 0                 ; A_TickCount of the last foreground window change
 KeyMonitor := 0                   ; monitor keyboard focus moved to while the pointer was still
 KeyMonitorAt := 0
 PointerWatch()
@@ -2195,12 +2196,46 @@ LWin up::
     Send "{Blind}{vkE8}{LWin up}"
 }
 
-; GlazeWM's close (Super+W / Super+Q) can't reach a game (GlazeWM ignores games):
-; close it here. (Games is filled by FullscreenWatch, so this check stays instant.)
-#HotIf Games.Has(WinExist("A"))
+; Super+W / Super+Q close here, not with GlazeWM's `close`: that only reaches the window
+; GlazeWM has focused, so it skipped every window it ignores (the OMP console, Discord, a
+; game) and closed the tile behind instead.
 #w::
-#q::CloseGame(WinExist("A"))
-#HotIf
+#q::CloseWindow()
+
+; Like Hyprland's follow_mouse: the window the pointer moved onto since focus last changed,
+; else the focused one. The OMP console always closes itself: it dims the screen, and the
+; pointer may be resting on the app behind it.
+CloseWindow() {
+    global PointerMovedAt, ForegroundAt
+    target := WinExist("A")
+    console := target && IsAgentConsole(target)
+    if !console {
+        PointerWatch()                       ; the pointer may have moved in the last 100 ms
+        PerMonitorDpi()
+        CoordMode "Mouse", "Screen"
+        MouseGetPos , , &hovered
+        if hovered
+            hovered := DllCall("GetAncestor", "ptr", hovered, "uint", 2, "ptr")  ; GA_ROOT
+        if hovered && hovered != target && PointerMovedAt > ForegroundAt
+            && (Games.Has(hovered) || FocusFollowEligible(hovered))
+            target := hovered
+    }
+    if !target
+        return
+    if Games.Has(target)
+        return CloseGame(target)
+    ; WM_CLOSE to the desktop opens the Shut Down dialog; the bar, GlazeWM and Flow
+    ; Launcher are Winarchy's own.
+    try {
+        if WinGetClass(target) ~= "^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd)$"
+            || WinGetProcessName(target) ~= "i)^(zebar|glazewm|Flow\.Launcher)\.exe$"
+            return
+    } catch
+        return
+    if console
+        AgentShade()
+    PostMessage 0x10, 0, 0, , target         ; WM_CLOSE, as GlazeWM's close sends
+}
 
 ; Win+Space and its Ctrl/Shift variants are Windows' keyboard-layout switch.
 ; Omarchy uses them, so they are only taken over when config allows it
@@ -3035,8 +3070,11 @@ PointerWatch() {
 }
 
 OnFocusMoved(hWinEventHook, event, hwnd, idObject, idChild, *) {
-    if idObject = 0
-        SetTimer KeyFocusCheck, -200
+    global ForegroundAt
+    if idObject != 0
+        return
+    ForegroundAt := A_TickCount
+    SetTimer KeyFocusCheck, -200
 }
 
 KeyFocusCheck() {
@@ -3109,7 +3147,10 @@ FocusFollowWatch() {
         FocusHoveredMonitor(x, y)
         return
     }
-    if hwnd = WinExist("A")
+    fg := WinExist("A")
+    ; The OMP console hides when it loses focus: only a click dismisses it, not the pointer
+    ; drifting onto the dimmed windows around it.
+    if hwnd = fg || fg && IsAgentConsole(fg)
         return
     ; Activation can fail to take (foreground lock, GlazeWM re-asserting its focus):
     ; retry, but not on every tick.

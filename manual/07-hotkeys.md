@@ -32,7 +32,7 @@ Winarchy is keyboard-first, with Omarchy's keys wherever Windows allows them. `S
 | `Ctrl + Alt + Tab` | Focus the next monitor (add `Shift` for the previous one) |
 | `Super + Arrows` | Move focus |
 | `Super + Shift + Arrows` | Move the window, across monitors too |
-| `Super + W` or `Super + Q` | Close the window |
+| `Super + W` or `Super + Q` | Close the window under the pointer, or the focused one if focus moved since the pointer did |
 | `Super + T` | Toggle floating / tiling |
 | `Super + F` | Fullscreen |
 | `Super + Alt + F` | Full width |

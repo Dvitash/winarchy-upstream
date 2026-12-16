@@ -26,7 +26,7 @@ WORKSPACES   (1-0 are split across your monitors, left to right)
   Ctrl + Alt + Tab              Focus next monitor (+ Shift: previous)
 
 WINDOWS
-  Super + W  or  Super + Q      Close window (a game too: see GAMES)
+  Super + W  or  Super + Q      Close hovered/focused window (a game too: see GAMES)
   Super + Arrows                Move focus
   Super + Shift + Arrows        Swap / move window (crosses monitors)
   Super + T                     Toggle floating / tiling
