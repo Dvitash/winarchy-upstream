@@ -9,7 +9,7 @@ OnError ScriptLogError
 ; true; set it to false (then `winarchy apply`) to use your own launcher script instead.
 ; A key your own Startup script already has is left to it (BindUnlessUser, lib\env.ahk).
 
-for hk, fn in Map(
+for hk, action in Map(
     "#Enter",  (*) => OpenTerminal(),                                     ; terminal
     "#+b",     (*) => LaunchBrowser(),                                    ; browser (also Super+Shift+Return)
     "#+f",     (*) => Run(Env("files", "explorer.exe")),                  ; file manager
@@ -20,8 +20,10 @@ for hk, fn in Map(
     "#+g",     (*) => RunIfInstalled(EnvGet("LOCALAPPDATA") "\Programs\signal-desktop\Signal.exe", ""), ; messenger
     "#+d",     (*) => RunTui("lazydocker", "lazydocker", "", "TUI > lazydocker"),   ; Docker
     "#+!m",    (*) => RunTui("Cliamp", "cliamp", "", "TUI > Cliamp"),              ; music in the terminal
-    "#+w",     (*) => RunPort("omawrite", "Omawrite"))                            ; Omarchy's writing app
+    "#+w",     (*) => RunPort("omawrite", "Omawrite")) {                          ; Omarchy's writing app
+    fn := LaunchFromKey.Bind(action)
     BindUnlessUser(hk, fn)
+}
 
 ; The web apps' keys: HEY (Super+Shift+E), its calendar (+C), ChatGPT (+A), YouTube (+Y),
 ; WhatsApp (+Alt+G), ... (default/webapps.json; Super+K lists them all).

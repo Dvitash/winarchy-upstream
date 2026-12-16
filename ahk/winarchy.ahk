@@ -218,6 +218,7 @@ KeyMonitorAt := 0
 PointerGuard := 0
 OnMessage 0x0020, GuardCursor       ; WM_SETCURSOR
 OnMessage 0x0021, GuardClick        ; WM_MOUSEACTIVATE
+OnMessage 0x5559, (*) => GuardKeyboardFocus(WinExist("A"), true)
 PointerWatch()
 SetTimer PointerWatch, 100
 FocusMoveHook := DllCall("SetWinEventHook", "uint", 0x0003, "uint", 0x0003, "ptr", 0
@@ -3061,13 +3062,14 @@ HoverSample() {
 ; Only the small window under the parked pointer has a null cursor. Moving
 ; outside it or exiting Winarchy restores the app's cursor without a warp
 ; or a change to the system cursor scheme.
-GuardKeyboardFocus(hwnd) {
+GuardKeyboardFocus(hwnd, launching := false) {
     global PointerGuard
     if hwnd != WinExist("A")
         return
     PerMonitorDpi()
-    if A_TimeIdleKeyboard >= A_TimeIdleMouse || A_TimeIdleKeyboard > 5000
-        || !FocusFollowEligible(hwnd) || Busy() {
+    if !launching && !PointerGuard && (A_TimeIdleKeyboard >= A_TimeIdleMouse || A_TimeIdleKeyboard > 5000)
+        return
+    if (!launching && !FocusFollowEligible(hwnd)) || Busy() {
         RevealPointer()
         return
     }

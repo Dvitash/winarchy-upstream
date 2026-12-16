@@ -3,6 +3,17 @@
 #Include %A_LineFile%\..\env.ahk
 #Include %A_LineFile%\..\osd.ahk
 
+; Signal the shortcut before the app starts. A remapped key may not reset
+; AutoHotkey's physical keyboard idle timer.
+LaunchFromKey(action, hk) {
+    previous := A_DetectHiddenWindows
+    DetectHiddenWindows true
+    try if host := WinExist(Env("code") "\ahk\winarchy.ahk ahk_class AutoHotkey")
+        PostMessage 0x5559, 0, 0, , host
+    DetectHiddenWindows previous
+    action(hk)
+}
+
 ; --- Web apps (default/webapps.json -> generated\webapps.ini, written by winarchy apply) --
 ; Omarchy's web app keys: the browser is started here, straight away, in app mode. Keys
 ; your own Startup script has are left to it (BindUnlessUser).
@@ -16,7 +27,7 @@ BindWebAppKeys() {
         if key = "browser"
             continue
         if hk := IniRead(WebAppIni(), key, "hotkey", "")
-            BindUnlessUser(hk, OpenWebApp.Bind(key))
+            BindUnlessUser(hk, LaunchFromKey.Bind(OpenWebApp.Bind(key)))
     }
 }
 
