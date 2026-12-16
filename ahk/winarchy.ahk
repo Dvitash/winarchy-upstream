@@ -3212,6 +3212,12 @@ FocusFollowWatch() {
     ; in because the pointer happens to be resting somewhere else.
     if !moved || PointerParked(x, y)
         return
+    fg := WinExist("A")
+    ; A drop-down can defer hover focus until the pointer enters it. Ignore
+    ; abandoned guards if the host that set one is no longer running.
+    guard := DllCall("GetPropW", "ptr", fg, "str", "winarchy.hoverGuard", "ptr")
+    if guard && DllCall("IsWindow", "ptr", guard)
+        return
     if hwnd
         hwnd := DllCall("GetAncestor", "ptr", hwnd, "uint", 2, "ptr")  ; GA_ROOT
     if !hwnd {
@@ -3221,7 +3227,7 @@ FocusFollowWatch() {
     ; While the OMP console is down, focus follows the pointer between its windows only:
     ; it goes up when focus leaves it, and that takes a click, not the pointer drifting
     ; onto the dimmed workspace.
-    if hwnd = WinExist("A") || Console.open && !ConsoleIndex(hwnd)
+    if hwnd = fg || Console.open && !ConsoleIndex(hwnd)
         return
     ; Activation can fail to take (foreground lock, GlazeWM re-asserting its focus):
     ; retry, but not on every tick.
@@ -3242,7 +3248,8 @@ FocusFollowWatch() {
         FocusHoveredMonitor(x, y)
         return
     }
-    if Busy()
+    ; Discard a hover sampled before a hotkey changed the foreground.
+    if Busy() || fg != WinExist("A")
         return
     tried := hwnd, triedAt := A_TickCount
     SetWinDelay -1                  ; no 100 ms nap after it: the pointer may be moving on
