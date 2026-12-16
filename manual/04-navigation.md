@@ -14,9 +14,10 @@ There are ten workspaces, split across your monitors from left to right (see [mo
 | `Super + Tab` / `Super + Shift + Tab` | Next / previous workspace |
 | `Super + Ctrl + Tab` | The workspace you were on before |
 | `Super + scroll wheel` | Next / previous workspace |
-| `` Super + ` `` or `Super + Escape` | Show or hide the OMP console without ending the session |
+| `` Super + ` `` or `Super + Escape` | Drop the OMP console down over the workspace, or pull it back up (a click outside pulls it up too). It starts on the OMP agent; anything you open while it's down (`Super + Enter`) joins it, side by side |
+| `` Super + Shift + ` `` | Move the window onto the OMP console, or a console window back to the workspace |
 | `Super + S` | The scratchpad, a workspace of its own for things you want at hand but out of the way |
-| `Super + Alt + S` or `` Super + Shift + ` `` | Send the window to the scratchpad |
+| `Super + Alt + S` | Send the window to the scratchpad |
 
 ### Windows
 

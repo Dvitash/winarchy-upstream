@@ -199,6 +199,7 @@ PrePlaceHook := 0
 ; so the shell hook is there even with openOnHoveredMonitor off.
 DllCall("RegisterShellHookWindow", "ptr", A_ScriptHwnd)
 OnMessage DllCall("RegisterWindowMessage", "Str", "SHELLHOOK", "UInt"), OnShellHook
+ConsoleInit()                    ; the OMP console's windows from before a reload
 if HoverPlace {
     HoverSample()
     SetTimer HoverSample, 120
@@ -2203,13 +2204,12 @@ LWin up::
 #q::CloseWindow()
 
 ; Like Hyprland's follow_mouse: the window the pointer moved onto since focus last changed,
-; else the focused one. The OMP console always closes itself: it dims the screen, and the
-; pointer may be resting on the app behind it.
+; else the focused one. With the OMP console down, its focused window: the pointer may be
+; resting on the dimmed workspace.
 CloseWindow() {
     global PointerMovedAt, ForegroundAt
     target := WinExist("A")
-    console := target && IsAgentConsole(target)
-    if !console {
+    if !Console.open {
         PointerWatch()                       ; the pointer may have moved in the last 100 ms
         PerMonitorDpi()
         CoordMode "Mouse", "Screen"
@@ -2232,8 +2232,6 @@ CloseWindow() {
             return
     } catch
         return
-    if console
-        AgentShade()
     PostMessage 0x10, 0, 0, , target         ; WM_CLOSE, as GlazeWM's close sends
 }
 
@@ -2287,6 +2285,7 @@ if BlockMinimize {
 ; Omarchy menus (Zebar menu widget)
 $#SC029::ToggleAgentConsole()         ; intercept Windows Terminal's own Quake shortcut
 $#Escape::ToggleAgentConsole()
+$#+SC029::ConsoleMove()                ; focused window onto the OMP console, or back off it
 #+Escape::OpenMenu("system")          ; lock / suspend / restart / shutdown
 #k::OpenMenu("keys")                  ; keybindings
 #^c::OpenMenu("capture")              ; capture (also the way in without a PrtScn key)
@@ -3074,6 +3073,7 @@ OnFocusMoved(hWinEventHook, event, hwnd, idObject, idChild, *) {
     if idObject != 0
         return
     ForegroundAt := A_TickCount
+    ConsoleFocused(hwnd)
     SetTimer KeyFocusCheck, -200
 }
 
@@ -3147,10 +3147,10 @@ FocusFollowWatch() {
         FocusHoveredMonitor(x, y)
         return
     }
-    fg := WinExist("A")
-    ; The OMP console hides when it loses focus: only a click dismisses it, not the pointer
-    ; drifting onto the dimmed windows around it.
-    if hwnd = fg || fg && IsAgentConsole(fg)
+    ; While the OMP console is down, focus follows the pointer between its windows only:
+    ; it goes up when focus leaves it, and that takes a click, not the pointer drifting
+    ; onto the dimmed workspace.
+    if hwnd = WinExist("A") || Console.open && !ConsoleIndex(hwnd)
         return
     ; Activation can fail to take (foreground lock, GlazeWM re-asserting its focus):
     ; retry, but not on every tick.
@@ -3282,6 +3282,7 @@ OnShellHook(wParam, lParam, *) {
     global HoverHold, HoverHoldUntil, PrePlaceTarget
     if (wParam & 0x7FFF) != 1                ; HSHELL_WINDOWCREATED
         return
+    ConsoleWindowCreated(lParam)
     HoverHold++
     HoverHoldUntil := A_TickCount + 2500
     PrePlaceTarget[lParam] := HoverTarget()   ; fixed now, before the window can move the pointer
@@ -3362,6 +3363,8 @@ HoverPlaceWindow(hwnd, attempt, pt) {
         ; Owned windows and tool windows keep their parent's monitor: a Save/Print
         ; dialog belongs next to the window that opened it, not under the mouse.
         if !IsRestorableWindow(hwnd) || IsGame(hwnd)
+            throw Error("skip")
+        if ConsoleIndex(hwnd) || Console.pending.Has(hwnd)   ; joining the OMP console
             throw Error("skip")
         ; GlazeWM takes the window under management a moment after it appears, so the
         ; first look always misses; one that it ignores never turns up at all.

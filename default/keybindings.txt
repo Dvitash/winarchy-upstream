@@ -4,7 +4,8 @@ OMARCHY-STYLE KEYBINDINGS (Winarchy)            Super = Windows key
 MENUS
   Super + Space                 Omarchy menu (also: left click the bar logo)
   Super + Alt + Space           App launcher (Flow Launcher)
-  Super + Escape  or  Super + ` Toggle the OMP console
+  Super + Escape  or  Super + ` Toggle the OMP console (a drop-down desktop)
+  Super + Shift + `             Move window onto / off the OMP console
   Super + Shift + Escape        System menu (lock, suspend, restart, shutdown)
   Super + K                     Keybindings (this list)
   Super + Ctrl + Space          Background picker
@@ -21,7 +22,7 @@ WORKSPACES   (1-0 are split across your monitors, left to right)
   Super + Ctrl + Tab            Previous (last used) workspace
   Super + scroll wheel          Next / previous workspace
   Super + S                     Scratchpad workspace
-  Super + Alt + S / Shift + `   Send window to scratchpad
+  Super + Alt + S               Send window to scratchpad
   Super + Shift + Alt + Arrows  Move whole workspace to other monitor
   Ctrl + Alt + Tab              Focus next monitor (+ Shift: previous)
 

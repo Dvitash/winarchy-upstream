@@ -184,7 +184,7 @@ keybindings:
   - commands: ['focus --workspace scratch']
     bindings: ['lwin+s']
   - commands: ['move --workspace scratch']
-    bindings: ['lwin+alt+s', 'lwin+shift+oem_tilde']
+    bindings: ['lwin+alt+s']
 
   # --- Resize (Omarchy: 100px, ALT 25px, CTRL 300px; SHIFT = height) -------
   - commands: ['resize --width -100px']
