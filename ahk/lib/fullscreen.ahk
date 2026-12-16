@@ -1,12 +1,12 @@
-; Never activate an unused slot. Prefer this monitor, then a single F1 elsewhere.
-FocusFirstFullscreen(*) {
+; Never activate an unused slot. Prefer this monitor, then a single match elsewhere.
+FocusFullscreenSlot(slot, *) {
     list := WorkspaceList(GlazeQuery("workspaces"))
     monitor := "", target := "", matches := 0
     for ws in list
         if ws.focused
             monitor := ws.monitor
     for ws in list {
-        if !RegExMatch(ws.name, "^fs\d+-1$")
+        if !RegExMatch(ws.name, "^fs\d+-" slot "$")
             continue
         target := ws.name
         matches++

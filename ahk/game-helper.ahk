@@ -116,6 +116,15 @@ LWin up::Send "{Blind}{vkE8}{LWin up}"
 $F1::return
 $F1 up::return
 $#F1::Rescue(805)
+$#F2::Rescue(806)
+$#F3::Rescue(807)
+$#F4::Rescue(808)
+$#F5::Rescue(809)
+$#F6::Rescue(810)
+$#F7::Rescue(811)
+$#F8::Rescue(812)
+$#F9::Rescue(813)
+$#F10::Rescue(814)
 #HotIf
 
 ; Hand one action code to winarchy.ahk, which is not elevated and may run the GlazeWM CLI.
