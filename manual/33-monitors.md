@@ -1,8 +1,8 @@
 # Monitors
 
-Winarchy works with any number of monitors, at any scaling. The ten workspaces are split across your monitors from left to right: all ten on one monitor, 5 and 5 on two, 4, 3 and 3 on three.
+Each monitor has five workspaces, numbered 1 through 5.
 
-`Super + 1..0` goes to a workspace wherever it is, and `Super + Shift + Alt + Arrows` moves the whole current workspace to another monitor. `Ctrl + Alt + Tab` focuses the next monitor (add `Shift` for the previous one).
+`Super + 1..5` switches workspaces on the focused monitor. Add `Shift` to move the window and follow it, or `Shift + Alt` to send it without switching. `Ctrl + Alt + Tab` focuses the next monitor (add `Shift` for the previous one).
 
 ### Your own split
 

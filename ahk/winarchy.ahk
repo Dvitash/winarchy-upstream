@@ -190,6 +190,14 @@ OnExit UnhookWorkspace
 ; count is - a second monitor can be plugged in later; HoverPlaceWindow is the one that
 ; decides there is nothing to do.
 HoverPlace := Env("openOnHoveredMonitor", "1") = "1"
+LocalWorkspaces := Env("localWorkspaces", "0") = "1"
+if LocalWorkspaces {
+    Loop 5 {
+        Hotkey("<#" A_Index, SwitchLocalWorkspace.Bind(1, A_Index))
+        Hotkey("<#+" A_Index, SwitchLocalWorkspace.Bind(2, A_Index))
+        Hotkey("<#+!" A_Index, SwitchLocalWorkspace.Bind(3, A_Index))
+    }
+}
 HoverPoint := {x: 0, y: 0}        ; cursor as it was before the newest window appeared
 HoverHold := 0                    ; > 0 while a placement is in flight: sampling paused
 HoverHoldUntil := 0               ; absolute backstop for the hold
@@ -2749,6 +2757,22 @@ OpenMenu(route) {
         Run('"' A_AhkPath '" "' A_ScriptDir '\menu.ahk" open ' route)
 }
 
+SwitchLocalWorkspace(kind, slot, *) {
+    global GlazeCli
+    ; Match the workspace's focus flag, not a child window's.
+    json := GlazeQuery("workspaces")
+    for entry in StrSplit(json, '"type":"workspace",') {
+        if InStr(entry, '"hasFocus":true,"isDisplayed":true') && RegExMatch(entry, '^"id":"[^"]+","name":"(\d+)"', &m) {
+            name := ((Integer(m[1]) - 1) // 5) * 5 + slot
+            if kind != 1 && RunWait('"' GlazeCli '" command move --workspace ' name, , "Hide")
+                return
+            if kind != 3
+                Glaze("focus --workspace " name)
+            return
+        }
+    }
+}
+
 Glaze(cmd) {
     global GlazeCli
     try Run('"' GlazeCli '" command ' cmd, , "Hide")
@@ -2766,7 +2790,13 @@ OnRescuedKey(wParam, *) {
     static dirs := ["left", "right", "up", "down"]
         , cycles := ["--next-active-workspace", "--prev-active-workspace", "--recent-workspace"]
     kind := wParam // 100, arg := Mod(wParam, 100)
-    name := arg                           ; the workspaces are named 1..10 (Super+0 = "10")
+    global LocalWorkspaces
+    if LocalWorkspaces && kind >= 1 && kind <= 3 {
+        if arg >= 1 && arg <= 5
+            SwitchLocalWorkspace(kind, arg)
+        return 1
+    }
+    name := arg
     ws := arg >= 1 && arg <= 10, dir := arg >= 1 && arg <= 4
     cmds := []
     if kind = 1 && ws

@@ -2,8 +2,7 @@
 # paths.json, so the same code fits any machine (monitors, DPI, apps, paths).
 
 # --- workspaces -------------------------------------------------------------------
-# 10 workspaces split over the monitors left to right (the order GlazeWM and Zebar
-# use): 1 monitor -> 1-10, 2 -> 1-5 / 6-0, 3 -> 1-4 / 5-7 / 8-0, ...
+# GlazeWM needs unique names. Each monitor shows its own labels 1 through 5.
 # config.workspaces can instead map monitor positions to names: { "1": ["1","2"], "2": [...] }.
 function Get-WorkspaceLayout([int]$monitorCount, $spec = 'auto') {
     $monitorCount = [Math]::Max(1, $monitorCount)
@@ -17,13 +16,9 @@ function Get-WorkspaceLayout([int]$monitorCount, $spec = 'auto') {
         }
         return $list
     }
-    $per = [Math]::Floor(10 / [Math]::Min($monitorCount, 10))
-    $extra = 10 % [Math]::Min($monitorCount, 10)
-    $n = 1
-    for ($m = 0; $m -lt [Math]::Min($monitorCount, 10); $m++) {
-        $count = $per + [int]($m -lt $extra)
-        for ($i = 0; $i -lt $count; $i++) {
-            $list.Add(@{ name = "$n"; monitor = $m; keepAlive = $i -lt 5 }); $n++
+    for ($m = 0; $m -lt $monitorCount; $m++) {
+        for ($i = 1; $i -le 5; $i++) {
+            $list.Add(@{ name = [string]($m * 5 + $i); label = "$i"; monitor = $m; keepAlive = $true })
         }
     }
     $list
@@ -32,7 +27,8 @@ function Get-WorkspaceLayout([int]$monitorCount, $spec = 'auto') {
 function ConvertTo-WorkspacesYaml($layout) {
     ($layout | ForEach-Object {
         $lines = @("  - name: '$($_.name)'")
-        if ($_.name -eq '10') { $lines += "    display_name: '0'" }
+        if ($_.label) { $lines += "    display_name: '$($_.label)'" }
+        elseif ($_.name -eq '10') { $lines += "    display_name: '0'" }
         $lines += "    bind_to_monitor: $($_.monitor)"
         if ($_.keepAlive) { $lines += '    keep_alive: true' }
         $lines -join "`n"
@@ -205,6 +201,17 @@ function Write-GlazeConfig([int]$monitorCount) {
     $values = @{
         gap = "$gap"; gap_top = "$gapTop"; focused_border = $border
         workspaces = ConvertTo-WorkspacesYaml (Get-WorkspaceLayout $monitorCount $cfg.workspaces)
+        workspace_keys = if ($cfg.workspaces -is [hashtable]) {
+            (1..10 | ForEach-Object {
+                $key = $_ % 10
+                "  - commands: ['focus --workspace $_']"
+                "    bindings: ['lwin+$key']"
+                "  - commands: ['move --workspace $_', 'focus --workspace $_']"
+                "    bindings: ['lwin+shift+$key']"
+                "  - commands: ['move --workspace $_']"
+                "    bindings: ['lwin+shift+alt+$key']"
+            }) -join "`n"
+        } else { '' }
         animations = ConvertTo-AnimationsYaml $cfg
         games = ConvertTo-GamesYaml (Get-GameProcesses $cfg)
         ignored = ConvertTo-IgnoredYaml @($cfg.ignoreWindows)
@@ -273,6 +280,7 @@ function Write-AhkIni($p, $cfg) {
             minimizeAllowed = (@($cfg.minimizeAllowed) | Where-Object { $_ }) -join '|'
             gameFocusGuard = [int]($cfg.gameFocusGuard -ne $false)
             openOnHoveredMonitor = [int]($cfg.openOnHoveredMonitor -ne $false)
+            localWorkspaces = [int]($cfg.glazewmManaged -ne $false -and $cfg.workspaces -isnot [hashtable])
             focusFollowsCursor = [int]($cfg.focusFollowsCursor -ne $false)
             autoTiling = [int]($cfg.autoTiling.enabled -ne $false)
             # Keys your own Startup scripts have (lib/keys.ps1): BindUnlessUser leaves them be.

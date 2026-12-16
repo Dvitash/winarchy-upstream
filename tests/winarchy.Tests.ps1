@@ -11,23 +11,27 @@ BeforeAll {
 }
 
 Describe 'Workspace split' {
-    It 'puts all 10 on one monitor' {
+    It 'puts five on one monitor' {
         $l = Get-WorkspaceLayout 1 'auto'
-        $l.Count | Should -Be 10
+        $l.Count | Should -Be 5
         ($l | Where-Object monitor -ne 0).Count | Should -Be 0
     }
     It 'splits 5/5 on two monitors' {
         (Get-WorkspaceLayout 2 'auto' | Group-Object monitor | ForEach-Object Count) -join ',' | Should -Be '5,5'
     }
-    It 'splits 4/3/3 on three monitors' {
-        (Get-WorkspaceLayout 3 'auto' | Group-Object monitor | ForEach-Object Count) -join ',' | Should -Be '4,3,3'
+    It 'gives three monitors independent slots with unique names' {
+        $layout = Get-WorkspaceLayout 3 'auto'
+        ($layout.name -join ',') | Should -Be (1..15 -join ',')
+        foreach ($m in 0..2) {
+            (($layout | Where-Object monitor -eq $m).label -join ',') | Should -Be '1,2,3,4,5'
+        }
     }
     It 'follows an explicit map and clamps to real monitors' {
         $l = Get-WorkspaceLayout 1 @{ '1' = @('1', '2'); '2' = @('3') }
         ($l | ForEach-Object { "$($_.name)@$($_.monitor)" }) -join ' ' | Should -Be '1@0 2@0 3@0'
     }
-    It 'renders workspace 10 as 0' {
-        ConvertTo-WorkspacesYaml (Get-WorkspaceLayout 1 'auto') | Should -Match "name: '10'\s+display_name: '0'"
+    It 'labels the last slot on the second monitor 5' {
+        ConvertTo-WorkspacesYaml (Get-WorkspaceLayout 2 'auto') | Should -Match "name: '10'\s+display_name: '5'"
     }
 }
 
