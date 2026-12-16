@@ -196,7 +196,7 @@ OnExit UnhookWorkspace
 HoverPlace := Env("openOnHoveredMonitor", "1") = "1"
 if LocalWorkspaces {
     RecoverFullscreenHomes()
-    BindUnlessUser("#F1", FocusFirstFullscreen)
+    BindUnlessUser("$#F1", FocusFirstFullscreen)
     Loop 5 {
         Hotkey("<#" A_Index, SwitchLocalWorkspace.Bind(1, A_Index))
         Hotkey("<#+" A_Index, SwitchLocalWorkspace.Bind(2, A_Index))
@@ -2217,6 +2217,10 @@ LWin up::
     SetKeyDelay -1, -1
     Send "{Blind}{vkE8}{LWin up}"
 }
+
+; Consume both edges so an app cannot open Help when Super is released first.
+$F1::return
+$F1 up::return
 
 ; Super+W / Super+Q close here, not with GlazeWM's `close`: that only reaches the window
 ; GlazeWM has focused, so it skipped every window it ignores (the OMP console, Discord, a

@@ -113,7 +113,9 @@ LWin up::Send "{Blind}{vkE8}{LWin up}"
 #+SC029::Rescue(802)  ; Super + Shift + `: send to the scratchpad
 #f::Rescue(803)
 #!f::Rescue(804)
-#F1::Rescue(805)
+$F1::return
+$F1 up::return
+$#F1::Rescue(805)
 #HotIf
 
 ; Hand one action code to winarchy.ahk, which is not elevated and may run the GlazeWM CLI.
