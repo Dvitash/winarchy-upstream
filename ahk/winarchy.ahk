@@ -2328,55 +2328,62 @@ if Env("compose", "0") = "1" {
     Hotkey "~RShift", ComposeShift
 }
 
-; Super + left drag: move the window from anywhere inside it.
-; The window follows the mouse; on release drop.ps1 re-tiles a tiled window
-; where it was dropped (Hyprland-style), or re-homes it on the other monitor.
-;
-; This hands the actual move to Windows' own SC_MOVE (the same modal loop a real
-; titlebar drag uses) instead of polling WinMove in a loop. WinMove-per-tick doesn't
-; know about per-monitor DPI: dragging across two monitors with different scaling made
-; the window appear stuck at the source monitor's edge (Windows clipping/virtualizing
-; its rect against the wrong DPI) and then snap to fill the whole destination monitor
-; once it crossed over. SC_MOVE is DPI-aware frame by frame, so the window tracks the
-; cursor smoothly across the boundary with no clipping or resize surprise.
+; Super + left drag. Windows ignores SC_MOVE on windows stripped of their caption.
+; Send the same move events as a title-bar drag so GlazeWM detaches the tile,
+; reflows its neighbours and picks the split at release. Floats stay floating.
+WindowDrag := 0
 #LButton::
 {
+    global WindowDrag
+    Critical
     PerMonitorDpi()
+    CoordMode "Mouse", "Screen"
+    MouseGetPos &mx, &my
     hwnd := WindowUnderCursor()
-    if !hwnd
+    if !hwnd || WinGetMinMax(hwnd) != 0 || IsFullscreenWindow(hwnd) || WinGetProcessName(hwnd) = "zebar.exe"
         return
-    ; Snipping Tool's recording toolbar is a captionless XAML popup that ignores SC_MOVE
-    ; (and Windows gives it no drag area), so move it by hand. It's small and stays on one
-    ; monitor, so the per-tick WinMove DPI problem above doesn't bite.
-    ; Found by shape, not its title ("Recording toolbar" is English only): Snipping Tool's
-    ; small window without a caption, never its main window or the full-screen overlay.
-    if SnipToolbar(hwnd) {
-        CoordMode "Mouse", "Screen"
-        SetWinDelay -1
-        MouseGetPos &mx, &my
-        WinGetPos &wx, &wy, , , hwnd
-        while GetKeyState("LButton", "P") {
-            MouseGetPos &x, &y
-            WinMove wx + x - mx, wy + y - my, , , hwnd
-            Sleep 10
-        }
+    WinGetPos &x, &y, &w, &h, hwnd
+    SetWinDelay -1
+    WinActivate hwnd
+    ; Keep the same point under the pointer if Windows rescales the window on another monitor.
+    WindowDrag := {hwnd: hwnd, grabX: (mx - x) / w, grabY: (my - y) / h, x: mx, y: my}
+    DllCall("NotifyWinEvent", "uint", 0x000A, "ptr", hwnd, "int", 0, "int", 0) ; EVENT_SYSTEM_MOVESIZESTART
+    SetTimer MoveDraggedWindow, 8
+}
+
+#LButton Up::
+{
+    global WindowDrag
+    Critical
+    if !WindowDrag
+        return
+    SetTimer MoveDraggedWindow, 0
+    try MoveDraggedWindow()
+    finally {
+        if WindowDrag
+            DllCall("NotifyWinEvent", "uint", 0x000B, "ptr", WindowDrag.hwnd, "int", 0, "int", 0) ; EVENT_SYSTEM_MOVESIZEEND
+        WindowDrag := 0
+    }
+}
+
+MoveDraggedWindow() {
+    global WindowDrag
+    Critical
+    drag := WindowDrag
+    if !drag || !WinExist(drag.hwnd) {
+        SetTimer MoveDraggedWindow, 0
+        WindowDrag := 0
         return
     }
-    info := GlazeWindowInfo(hwnd)
-    if info && info.state != "tiling" && info.state != "floating"
-        return  ; fullscreen / minimized
-    SetWinDelay -1                  ; the drag starts now, not 100 ms into the pointer's move
-    WinActivate hwnd
-    ; SC_MOVE (0xF012) starts Windows' native interactive move loop, tracking the
-    ; still-held physical LButton; KeyWait blocks here until it's released and the loop ends.
-    PostMessage 0x0112, 0xF012, , , hwnd   ; WM_SYSCOMMAND, SC_MOVE
-    ; "P": #LButton suppresses the button-down message, so the logical (message-based)
-    ; state never registers "down" - without P this would return immediately.
-    KeyWait "LButton", "P"
+    PerMonitorDpi()
     CoordMode "Mouse", "Screen"
-    MouseGetPos &x, &y
-    if info
-        Run('"' Env("pwsh", "pwsh.exe") '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' Env("code") '\lib\drop.ps1" -Id ' info.id ' -X ' x ' -Y ' y ' -Cli "' GlazeCli '"', , "Hide")
+    MouseGetPos &mx, &my
+    if mx = drag.x && my = drag.y
+        return
+    drag.x := mx, drag.y := my
+    WinGetPos , , &w, &h, drag.hwnd
+    DllCall("SetWindowPos", "ptr", drag.hwnd, "ptr", 0, "int", mx - Round(drag.grabX * w)
+        , "int", my - Round(drag.grabY * h), "int", 0, "int", 0, "uint", 0x0015) ; NOSIZE | NOZORDER | NOACTIVATE
 }
 
 ; Super + right drag: resize through GlazeWM so tiled neighbours adjust too.
@@ -2961,18 +2968,6 @@ IsTerminal() {
         || WinActive("ahk_exe alacritty.exe")
 }
 
-SnipToolbar(hwnd) {
-    try {
-        if WinGetProcessName(hwnd) != "SnippingTool.exe"
-            return false
-        if WinGetTitle(hwnd) = "Recording toolbar"
-            return true
-        WinGetPos , , &w, &h, hwnd
-        return !(WinGetStyle(hwnd) & 0xC00000) && h < 200 && w < 1200   ; no WS_CAPTION, toolbar-sized
-    }
-    return false
-}
-
 WindowUnderCursor() {
     MouseGetPos , , &hwnd
     if !hwnd
@@ -3479,7 +3474,7 @@ HoverPlaceWindow(hwnd, attempt, pt) {
     }
     try Run('"' Env("pwsh", "pwsh.exe") '" -NoProfile -NonInteractive -ExecutionPolicy Bypass'
         . ' -WindowStyle Hidden -File "' Env("code") '\lib\drop.ps1" -Id ' info.id
-        . ' -X ' pt.x ' -Y ' pt.y ' -Cli "' GlazeCli '" -WorkspaceOnly', , "Hide")
+        . ' -X ' pt.x ' -Y ' pt.y ' -Cli "' GlazeCli '"', , "Hide")
     try WmLog("opened on the working monitor: " WindowProcessName(hwnd))
     HoverRelease()
 }

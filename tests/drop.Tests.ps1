@@ -1,6 +1,7 @@
-# Pester tests: where a window lands when it is dropped (Super+drag) or just opened
-# (openOnHoveredMonitor). The GlazeWM CLI is stubbed - it answers the queries from a
-# canned two-monitor state and logs every `command` it is asked to run.
+# Pester tests: which monitor's workspace a just-opened window is re-homed to
+# (openOnHoveredMonitor). Super+drag drops are GlazeWM's own. The GlazeWM CLI is
+# stubbed - it answers the queries from a canned two-monitor state and logs every
+# `command` it is asked to run.
 BeforeAll {
     $root = Split-Path -Parent $PSScriptRoot
     $Drop = "$root\lib\drop.ps1"
@@ -21,7 +22,7 @@ BeforeAll {
     }
 
     # Runs drop.ps1 against a stub CLI and returns the `command` lines it asked for.
-    function Invoke-Drop($x, $y, [switch]$WorkspaceOnly) {
+    function Invoke-Drop($x, $y) {
         $dir = Join-Path $TestDrive ([guid]::NewGuid())
         New-Item -ItemType Directory -Force $dir | Out-Null
         foreach ($k in $State.Keys) { Set-Content -LiteralPath "$dir\$k.json" -Value $State[$k] }
@@ -32,7 +33,7 @@ param([Parameter(ValueFromRemainingArguments)]`$a)
 if (`$a[0] -eq 'query') { Get-Content -Raw "$dir\`$(`$a[1]).json"; exit }
 Add-Content -LiteralPath "$log" -Value ((`$a | Select-Object -Skip 1) -join ' ')
 "@
-        & $Drop -Id 'W1' -X $x -Y $y -Cli $cli -WorkspaceOnly:$WorkspaceOnly | Out-Null
+        & $Drop -Id 'W1' -X $x -Y $y -Cli $cli | Out-Null
         if (Test-Path $log) { Get-Content -LiteralPath $log } else { @() }
     }
 }
@@ -41,15 +42,13 @@ Describe 'drop.ps1' {
     It 're-homes the window to the workspace displayed on the monitor at the point' {
         Invoke-Drop 5000 700 | Should -Contain '--id W1 move --workspace 6'
     }
-    It 'leaves the layout alone with -WorkspaceOnly (a window that was just opened)' {
-        $cmds = (Invoke-Drop 5000 700 -WorkspaceOnly) -join "`n"
-        $cmds | Should -Match 'move --workspace 6'
-        $cmds | Should -Not -Match 'move --direction'
-    }
-    It 'steps a dropped window toward the point without -WorkspaceOnly' {
-        ((Invoke-Drop 5000 700) -join "`n") | Should -Match 'move --direction right'
+    It 'leaves the layout alone: never repositions inside the workspace' {
+        (Invoke-Drop 5000 700) -join "`n" | Should -Not -Match 'move --direction'
     }
     It 'does not change workspace when the point is on the monitor it is already on' {
-        ((Invoke-Drop 900 700 -WorkspaceOnly) -join "`n") | Should -Not -Match 'move --workspace'
+        (Invoke-Drop 900 700) -join "`n" | Should -Not -Match 'move --workspace'
+    }
+    It 'only redraws when the point is on no monitor' {
+        (Invoke-Drop 9000 9000) -join "`n" | Should -Be 'wm-redraw'
     }
 }
