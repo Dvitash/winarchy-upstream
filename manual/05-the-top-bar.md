@@ -68,3 +68,5 @@ While a game is open, a gamepad icon appears. Click it to go back to the game, a
 ### Making it yours
 
 Put your own CSS in `%USERPROFILE%\.glzr\zebar\omarchy\user.css`, or open it with _Style > Menu Bar_. It loads after Winarchy's own, is never overwritten, and applies as soon as you save. The bar's height is `barHeight` in your settings (see [dotfiles](31-dotfiles.md)).
+
+For modules of your own, put a JavaScript module in `user.js` beside it. Its default export is called once the bar is drawn, with `{ $, act, setText, zebar, providers }`: `$('agents')` and the other ids in `bar.html` to place your elements, and the bar's `.module`, `.muted` and `.hidden` classes and theme colors (`var(--accent)`) to match the rest. It is never overwritten either, and saving it starts the bar over.

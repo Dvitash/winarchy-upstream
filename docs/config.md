@@ -22,6 +22,7 @@ Put only the keys you want to change; everything else comes from
 | `hideTaskbar` | `true` | Hide the Windows taskbar while GlazeWM runs (it comes back if GlazeWM stops). _Trigger > Toggle > Taskbar_, or `winarchy taskbar on\|off\|toggle` |
 | `hideDesktopIcons` | `true` on a new install | Hide the desktop icons (Explorer's "Show desktop icons" off). An existing install keeps its icons; `false` puts back what the PC had |
 | `takeOverWinSpace` | `true` | Super+Space = Omarchy menu, Super+Alt+Space = app launcher, Super+Ctrl(+Shift)+Space = pickers, Super+Shift+Space = bar. `false` leaves Win+Space to Windows' layout switching; the menu then stays on Super+Alt+Space and the launcher on Alt+Space |
+| `superSpace` | `"menu"` | With `takeOverWinSpace`: `"launcher"` puts the app launcher on Super+Space and the Omarchy menu on Super+Alt+Space (Omarchy's own pair) |
 | `launchers` | `true` | winarchy's app keys (Super+Return terminal, Super+Shift+B browser, ...). `false` if you use your own launcher script |
 | `apps.terminal` / `browser` / `editor` / `files` | `"auto"` | Programs the launcher keys and menus open; `"auto"` detects Windows Terminal, your default browser, Neovim → VS Code → Notepad |
 | `apps.agent` | `"auto"` | The coding agent Trigger › Agent and the Herdr layouts start: `claude`, `codex`, `copilot`, `opencode`, `crush`, `cursor-agent`, `grok`, `agy`, `muse`, `omp`, `ori`, `pi`, `hermes`, `openclaw`. `"auto"` means Claude Code once it is installed, and none before that (nothing is ticked in Setup › Default Agent, and the agent key opens the chooser; Omarchy never picks one for you). Each one is started with its own "don't stop to ask" flags (`winarchy agent list`, then `winarchy default-agent <name>`) |
@@ -41,6 +42,7 @@ Put only the keys you want to change; everything else comes from
 | `glazewmManaged` | `true` | `false` = winarchy stops writing `~/.glzr/glazewm/config.yaml` (edit it yourself) |
 | `gameMode` | `true` | Games get out of the way: GlazeWM doesn't tile them, the bar hides on the game's monitor, and display-mode changes, bar restarts and the screensaver wait until you leave or close it. Super+W and the bar's gamepad icon close a game; gamepad input counts as activity. Games = the ones Windows' Game Bar recognised (any launcher) + `games`. See the README's Games section |
 | `games` | `[]` | More game process names, e.g. `["MyGame"]` or `["MyGame.exe"]` |
+| `ignoreWindows` | `[]` | Process names GlazeWM leaves alone (never tiled), for apps that place their own windows: drop-down panels, overlays, e.g. `["Discord"]`. Unlike `games` they get no game handling |
 | `gameDirs` | `[]` | Folders your games live in, e.g. `["C:\\Games", "G:\\"]`. Catches a game Windows' Game Bar never learned about (installed under Steam/Epic/Xbox/GOG/EA/Ubisoft's own folders, or started by Playnite, is already caught) |
 | `blockMinimize` | `true` | Nothing minimizes (the taskbar is hidden, so a minimized window has no way back): windows with a standard title bar lose their minimize button, and anything that minimizes anyway (apps drawing their own title bar) snaps straight back. Also turns off Windows' minimize/maximize animation (and Aero Shake); turning it off puts both back. Exceptions: games, Playnite/Steam Big Picture, `minimizeAllowed`, and dialogs/popups. Super+M / Super+Home restores everything regardless (also: the Toggle menu); Super+D (show desktop) does nothing while this is on |
 | `disableSnap` | `true` | Windows Snap off: dragging a window to the top edge doesn't open Windows' snap layouts bar over the status bar, and the maximize button has no layouts flyout. GlazeWM places windows instead. `false`, or uninstalling, puts back what the PC had |
@@ -60,7 +62,7 @@ Put only the keys you want to change; everything else comes from
 
 * **GlazeWM:** Omarchy menu → Setup → GlazeWM creates `%USERPROFILE%\.winarchy\glazewm.yaml.tpl`
   (a copy of `templates/glazewm.yaml.tpl`); saving it rewrites GlazeWM's config and reloads it.
-  Placeholders: `{{ gap }}`, `{{ gap_top }}`, `{{ focused_border }}`, `{{ workspaces }}`, `{{ animations }}`, `{{ games }}`, `{{ autotile_startup }}`.
+  Placeholders: `{{ gap }}`, `{{ gap_top }}`, `{{ focused_border }}`, `{{ workspaces }}`, `{{ animations }}`, `{{ games }}`, `{{ ignored }}`, `{{ autotile_startup }}`.
   Delete the file to go back to the default.
 * **Herdr:** Omarchy menu → Setup → Herdr Config creates `%USERPROFILE%\.winarchy\herdr.toml.tpl`
   (a copy of `templates/herdr.toml.tpl`); saving it rewrites `%APPDATA%\herdr\config.toml` and
@@ -78,6 +80,7 @@ Put only the keys you want to change; everything else comes from
   `Startup\launchers.ahk`, or `%USERPROFILE%\.winarchy\launchers.ahk`, a copy of winarchy's);
   saving reloads it.
 * **Bar and menu look:** `%USERPROFILE%\.glzr\zebar\omarchy\user.css` (loaded last, never overwritten).
+* **Bar modules of your own:** `%USERPROFILE%\.glzr\zebar\omarchy\user.js`, an ES module whose default export gets `{ $, act, setText, zebar, providers }` once the bar is drawn (never overwritten; saving it reloads the bar).
 * **Screensaver / About art:** Omarchy menu → Style → Screensaver / About → Edit Text.
 * **Browser toolbar color:** `winarchy browser-setup` (one admin prompt; Chrome then says
   "Managed by your organization" because the color is a browser policy).

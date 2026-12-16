@@ -28,6 +28,7 @@ It's JSON, so a `\` in a path is written `\\`. A file with a mistake in it is le
 | `hideTaskbar` | `true` | Hide the Windows taskbar while GlazeWM runs (it comes back if GlazeWM stops). _Trigger > Toggle > Taskbar_, or `winarchy taskbar on\|off\|toggle` |
 | `hideDesktopIcons` | `true` on a new install | Hide the desktop icons (Explorer's "Show desktop icons" off). An existing install keeps its icons; `false` puts back what the PC had |
 | `takeOverWinSpace` | `true` | `Super + Space` opens the Omarchy menu. `false` leaves `Win + Space` to Windows' layout switching; the menu then stays on `Super + Alt + Space`, and the launcher on `Alt + Space` |
+| `superSpace` | `"menu"` | `"launcher"` swaps the pair: `Super + Space` opens the app launcher and `Super + Alt + Space` the Omarchy menu |
 | `launchers` | `true` | Winarchy's app keys (`Super + Return` terminal, `Super + Shift + B` browser, ...). `false` if you use your own launcher script. Either way, a key your own Startup script binds stays yours |
 | `captureKeys` | `"winarchy"` | The `Print` key layout. `"omarchy"` (what a new install writes) is Omarchy's: `Super + Print` color picker, `Super + Ctrl + Print` text capture, `Shift + Print` full screenshot. `"winarchy"` (installs from before keep it): `Super + Print` full screenshot, `Super + Ctrl + Print` color picker, `Super + Shift + Print` text capture |
 | `compose` | `false` | `CapsLock` as Omarchy's compose key: `CapsLock m s` 😄, `CapsLock Space Space` an em dash, `CapsLock Space n` / `Space e` your name / email (from git). Both Shift keys together toggle Caps Lock. A new install turns it on, except with a Japanese, Chinese or Korean input method. Your own sequences go in `%USERPROFILE%\.winarchy\compose.txt`, written like Omarchy's `~/.XCompose` |
@@ -72,6 +73,7 @@ It's JSON, so a `\` in a path is written `\\`. A file with a mistake in it is le
 |---|---|---|
 | `gameMode` | `true` | Games get out of the way. See [gaming](26-gaming.md) |
 | `games` | `[]` | More game process names, e.g. `["MyGame"]` |
+| `ignoreWindows` | `[]` | Programs the tiling leaves alone, by process name, e.g. `["Discord"]` for an app that places its own windows |
 | `gameDirs` | `[]` | Folders your games live in, e.g. `["C:\\Games", "G:\\"]` |
 | `gameFocusGuard` | `true` | A game that loses the foreground without you asking gets it straight back |
 | `gameHelper` | `true` | The install sets up the helper for games that run as administrator (one admin prompt), so Winarchy can close, minimize and restore them. `false` keeps it off. See [gaming](26-gaming.md) |
@@ -99,7 +101,7 @@ It's JSON, so a `\` in a path is written `\\`. A file with a mistake in it is le
 
 ### GlazeWM
 
-_Setup > Config > GlazeWM_ in the Omarchy menu creates `%USERPROFILE%\.winarchy\glazewm.yaml.tpl`, a copy of [the default template](../templates/glazewm.yaml.tpl). Saving it rewrites GlazeWM's config and reloads GlazeWM. It uses these placeholders: `{{ gap }}`, `{{ gap_top }}`, `{{ focused_border }}`, `{{ workspaces }}`, `{{ animations }}`, `{{ games }}` and `{{ autotile_startup }}`. Delete the file to go back to the default.
+_Setup > Config > GlazeWM_ in the Omarchy menu creates `%USERPROFILE%\.winarchy\glazewm.yaml.tpl`, a copy of [the default template](../templates/glazewm.yaml.tpl). Saving it rewrites GlazeWM's config and reloads GlazeWM. It uses these placeholders: `{{ gap }}`, `{{ gap_top }}`, `{{ focused_border }}`, `{{ workspaces }}`, `{{ animations }}`, `{{ games }}`, `{{ ignored }}` and `{{ autotile_startup }}`. Delete the file to go back to the default.
 
 ### Herdr
 

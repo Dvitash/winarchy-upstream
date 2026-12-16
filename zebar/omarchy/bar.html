@@ -619,7 +619,7 @@
           ? `Updates (click to update):\n${ups.map(u => `${u.name}: ${u.from} -> ${u.to}`).join('\n')}` : '';
       }
 
-      let lastInd, lastWindows = null, lastReminders = null, ts = null, tsStatus = null, userCss = null;
+      let lastInd, lastWindows = null, lastReminders = null, ts = null, tsStatus = null, userCss = null, userJs = null;
       every(500, () => sync({
         'status.json': status => {
           if (!status?.themeVersion || status.themeVersion === themeVersion) return;
@@ -651,7 +651,16 @@
           'tailscale-status.json': st => { tsStatus = st; renderTailscale(ts, ts?.installed ? tsStatus : null); },
           // Style > Top Bar (your CSS): reload user.css when it is saved.
           'user.css': () => { if (userCss !== null) $('user').href = `./user.css?v=${Date.now()}`; userCss = true; },
-        }, ['user.css']);
+          // Your own bar modules (user.js, beside user.css): its default export gets the
+          // bar's helpers once. Saving it starts the bar over, so the new one runs alone.
+          'user.js': js => {
+            if (userJs !== null) { location.reload(); return; }
+            userJs = js;
+            if (js) import(`./user.js?v=${Date.now()}`)
+              .then(m => m.default?.({ $, act, setText, zebar, providers }))
+              .catch(e => console.error('user.js:', e));
+          },
+        }, ['user.css', 'user.js']);
         // Time goes by without a file changing: the bell goes when its reminder is due, and a
         // window's own icon replaces the placeholder once it has been extracted.
         renderReminder(lastReminders);

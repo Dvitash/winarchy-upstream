@@ -4,9 +4,9 @@ The usage panel's _Make something > Plugin_ tile hands you this guide. Omarchy's
 
 ## What a pack can and can't do
 
-A pack is a separate window. It can float anywhere on the screen, sit on the desktop behind other windows, or drop down under the bar the way Winarchy's panels do. It can't put an icon inside Winarchy's own bar. For a small change to how the bar looks, the user's `user.css` in `%USERPROFILE%\.glzr\zebar\omarchy` is the place.
+A pack is a separate window. It can float anywhere on the screen, sit on the desktop behind other windows, or drop down under the bar the way Winarchy's panels do. It can't put an icon inside Winarchy's own bar by itself. For a small change to how the bar looks, the user's `user.css` in `%USERPROFILE%\.glzr\zebar\omarchy` is the place; for an icon in the bar, the user's `user.js` there (see `docs/config.md`).
 
-Don't edit anything in `%USERPROFILE%\.glzr\zebar\omarchy`: `winarchy apply` rewrites that folder. A pack in a folder of its own is left alone.
+Apart from `user.css` and `user.js`, don't edit anything in `%USERPROFILE%\.glzr\zebar\omarchy`: `winarchy apply` rewrites that folder. A pack in a folder of its own is left alone.
 
 ## Where it goes
 

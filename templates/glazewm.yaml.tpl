@@ -111,6 +111,8 @@ window_rules:
         window_class: { not_regex: 'OpusApp' }
       - window_process: { equals: 'POWERPNT' }
         window_class: { not_regex: 'PPTFrameClass' }
+      # config "ignoreWindows": process names left unmanaged (drop-down panels, overlays).
+{{ ignored }}
       # Fullscreen game launchers and games: they manage their own window and display
       # mode (tiling one knocks it out of fullscreen). Games = the ones Windows' Game Bar
       # recognised + config "games"; "gameMode": false in config.json leaves them tiled.

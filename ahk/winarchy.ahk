@@ -2204,12 +2204,15 @@ LWin up::
 ; Win+Space and its Ctrl/Shift variants are Windows' keyboard-layout switch.
 ; Omarchy uses them, so they are only taken over when config allows it
 ; (the installer asks when more than one layout / an IME is installed).
-; Winarchy swaps Omarchy's pair: Super+Space is the menu, Super+Alt+Space the launcher.
+; Winarchy swaps Omarchy's pair: Super+Space is the menu, Super+Alt+Space the launcher;
+; config "superSpace": "launcher" keeps Omarchy's own (Super+Space the launcher).
 ; Left to Windows, Super+Space keeps switching layouts and the menu stays on
 ; Super+Alt+Space, so it is always one key away (the launcher is still Alt+Space).
 if Env("takeOverWinSpace", "1") = "1" {
-    Hotkey "#Space", (*) => OpenMenu("root")                       ; Omarchy menu
-    Hotkey "#!Space", (*) => Send(Env("flowHotkey", "!{Space}"))   ; app launcher (Flow Launcher)
+    SpaceMenu := (*) => OpenMenu("root")                           ; Omarchy menu
+    SpaceLauncher := (*) => Send(Env("flowHotkey", "!{Space}"))    ; app launcher (Flow Launcher)
+    Hotkey "#Space", Env("superSpace", "menu") = "launcher" ? SpaceLauncher : SpaceMenu
+    Hotkey "#!Space", Env("superSpace", "menu") = "launcher" ? SpaceMenu : SpaceLauncher
     Hotkey "#^Space", (*) => OpenMenu("background")                ; background picker
     Hotkey "#^+Space", (*) => OpenMenu("theme")                    ; theme picker
     Hotkey "#+Space", (*) => ToggleBar()                           ; top bar

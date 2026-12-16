@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Your own bar modules: a JavaScript module in `%USERPROFILE%\.glzr\zebar\omarchy\user.js` (beside `user.css`) is loaded by the bar and can add icons to it. It is never overwritten, and saving it reloads the bar.
+
 ## 0.1.57 — 2026-10-07
 
 - Fixed: the ready-made window-animation build failed to download ("the file contains a virus or potentially unwanted software") and was compiled instead, even right after Defender was told to leave it alone. The zip was unpacked into a temporary folder first, which the exclusion doesn't cover. Its files now go straight from the zip into the excluded paths.

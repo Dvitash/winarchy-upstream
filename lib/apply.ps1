@@ -172,6 +172,11 @@ function Register-Game([string]$name, [switch]$NoGlaze) {
     if (-not $NoGlaze) { Invoke-Apply -MonitorsOnly }
 }
 
+# config "ignoreWindows": process names GlazeWM never manages (nothing when the list is empty).
+function ConvertTo-IgnoredYaml([string[]]$names) {
+    (@($names) | Where-Object { $_ } | ForEach-Object { "      - window_process: { equals: '$(($_ -replace '(?i)\.exe$', '') -replace "'", "''")' }" }) -join "`n"
+}
+
 function ConvertTo-GamesYaml([string[]]$names) {
     if (-not $names) { return '      # (none yet)' }
     ($names | ForEach-Object { "      - window_process: { equals: '$($_ -replace "'", "''")' }" }) -join "`n"
@@ -202,6 +207,7 @@ function Write-GlazeConfig([int]$monitorCount) {
         workspaces = ConvertTo-WorkspacesYaml (Get-WorkspaceLayout $monitorCount $cfg.workspaces)
         animations = ConvertTo-AnimationsYaml $cfg
         games = ConvertTo-GamesYaml (Get-GameProcesses $cfg)
+        ignored = ConvertTo-IgnoredYaml @($cfg.ignoreWindows)
         autotile_startup = ConvertTo-AutoTileStartup $cfg (Get-Paths).glazewmCli
     }
     $yaml = Expand-Template (Get-Content -Raw $tplFile) $values
@@ -246,6 +252,7 @@ function Write-AhkIni($p, $cfg) {
         config = [ordered]@{
             flowHotkey = $p.flowHotkey
             takeOverWinSpace = [int][bool]$cfg.takeOverWinSpace
+            superSpace = $(if ($cfg.superSpace -eq 'launcher') { 'launcher' } else { 'menu' })
             launchers = [int][bool]$cfg.launchers
             hideTaskbar = [int][bool]$cfg.hideTaskbar
             gap = [int]$cfg.gap
@@ -409,9 +416,15 @@ function Get-CaptureKeysText($cfg) {
 function Get-KeybindingsText($cfg, $p) {
     $userKeys = @($p.userHotkeys.keys | Where-Object { $_ })
     $txt = (Get-Content -Raw (Join-Path $Code 'default\keybindings.txt')).Replace('{{ capture }}', (Get-CaptureKeysText $cfg).TrimEnd())
+    # "superSpace": "launcher" swaps the Super+Space / Super+Alt+Space rows (ahk/winarchy.ahk).
+    if ($cfg.takeOverWinSpace -and $cfg.superSpace -eq 'launcher') {
+        $txt = $txt -replace '(?m)^(  Super \+ Space\s+)Omarchy menu([^\r\n]*)(\r?\n  Super \+ Alt \+ Space\s+)App launcher([^\r\n]*)', '$1App launcher$4$3Omarchy menu$2'
+    }
     $txt = Add-YieldMarks $txt $userKeys
+    # Your own apps list: with your own launcher script, or with your copy of ours.
     $appsFile = Join-Path $Data 'keybindings-apps.txt'
-    $section = if (-not $cfg.launchers -and (Test-Path $appsFile)) { Get-Content -Raw $appsFile }
+    $ownLaunchers = -not $cfg.launchers -or (Test-Path (Join-Path $Data 'launchers.ahk'))
+    $section = if ($ownLaunchers -and (Test-Path $appsFile)) { Get-Content -Raw $appsFile }
         else { Add-YieldMarks (Get-Content -Raw (Join-Path $Code 'default\keybindings-apps.txt')) $userKeys }
     $txt.Replace('{{ apps }}', "$section".TrimEnd())   # an empty file reads as $null
 }
