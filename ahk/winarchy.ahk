@@ -215,6 +215,9 @@ PointerMovedAt := 0               ; A_TickCount of the pointer's last movement
 ForegroundAt := 0                 ; A_TickCount of the last foreground window change
 KeyMonitor := 0                   ; monitor keyboard focus moved to while the pointer was still
 KeyMonitorAt := 0
+PointerGuard := 0
+OnMessage 0x0020, GuardCursor       ; WM_SETCURSOR
+OnMessage 0x0021, GuardClick        ; WM_MOUSEACTIVATE
 PointerWatch()
 SetTimer PointerWatch, 100
 FocusMoveHook := DllCall("SetWinEventHook", "uint", 0x0003, "uint", 0x0003, "ptr", 0
@@ -535,6 +538,7 @@ if SsConfigured
 OnPowerBroadcast(wParam, *) {
     global QuietUntil
     if wParam = 4 {                                   ; PBT_APMSUSPEND: about to sleep
+        RevealPointer()
         ScreensaverStop("sleep")
     } else if wParam = 7 || wParam = 0x12 {           ; PBT_APMRESUMESUSPEND / RESUMEAUTOMATIC
         ScreensaverStop("wake")
@@ -544,9 +548,10 @@ OnPowerBroadcast(wParam, *) {
 
 OnSessionChange(wParam, *) {
     global QuietUntil
-    if wParam = 7                                     ; WTS_SESSION_LOCK
+    if wParam = 7 {                                   ; WTS_SESSION_LOCK
+        RevealPointer()
         ScreensaverStop("lock")
-    else if wParam = 8                                ; WTS_SESSION_UNLOCK
+    } else if wParam = 8                              ; WTS_SESSION_UNLOCK
         QuietUntil := A_TickCount + 180000
 }
 
@@ -3058,12 +3063,80 @@ HoverSample() {
 ; (KeyFocusCheck, only counted while the pointer was still, so a click or focus following
 ; the mouse never counts as the keyboard).
 
+; Only the small window under the parked pointer has a null cursor. Moving
+; outside it or exiting Winarchy restores the app's cursor without a warp
+; or a change to the system cursor scheme.
+GuardKeyboardFocus(hwnd) {
+    global PointerGuard
+    if hwnd != WinExist("A")
+        return
+    PerMonitorDpi()
+    if A_TimeIdleKeyboard >= A_TimeIdleMouse || A_TimeIdleKeyboard > 5000
+        || !FocusFollowEligible(hwnd) || Busy() {
+        RevealPointer()
+        return
+    }
+    if PointerGuard
+        return
+    CoordMode "Mouse", "Screen"
+    MouseGetPos &x, &y
+    radius := Round(10 * MonitorDpi(MonitorUnderMouse()) / 96)
+    size := radius * 2 + 1
+    shield := Gui("+AlwaysOnTop +ToolWindow -Caption -DPIScale +E0x08000000", "Winarchy pointer")
+    WinSetTransparent 1, shield.Hwnd    ; alpha 0 would pass mouse input through
+    PointerGuard := {window: shield, x: x, y: y, radius: radius}
+    shield.Show("NA x" (x - radius) " y" (y - radius) " w" size " h" size)
+}
+
+GuardCursor(wParam, lParam, msg, hwnd) {
+    global PointerGuard
+    if PointerGuard && hwnd = PointerGuard.window.Hwnd {
+        DllCall("SetCursor", "ptr", 0)
+        return 1
+    }
+}
+
+GuardClick(wParam, lParam, msg, hwnd) {
+    global PointerGuard
+    if PointerGuard && hwnd = PointerGuard.window.Hwnd {
+        RevealPointer()
+        return 4                       ; MA_NOACTIVATEANDEAT: reveal without a blind click
+    }
+}
+
+#HotIf PointerGuard
+~*WheelUp::
+~*WheelDown::
+~*WheelLeft::
+~*WheelRight::RevealPointer()
+#HotIf
+
+RevealPointer() {
+    global PointerGuard
+    if PointerGuard {
+        shield := PointerGuard.window
+        PointerGuard := 0
+        shield.Destroy()
+    }
+}
+
+PointerParked(x, y) {
+    global PointerGuard
+    if !PointerGuard
+        return false
+    if Abs(x - PointerGuard.x) <= PointerGuard.radius && Abs(y - PointerGuard.y) <= PointerGuard.radius
+        return true
+    RevealPointer()
+    return false
+}
+
 PointerWatch() {
     global PointerMovedAt
     static lastX := "", lastY := ""
+    PerMonitorDpi()
     CoordMode "Mouse", "Screen"
     MouseGetPos &x, &y
-    if x != lastX || y != lastY
+    if (x != lastX || y != lastY) && !PointerParked(x, y)
         PointerMovedAt := A_TickCount
     lastX := x, lastY := y
 }
@@ -3073,6 +3146,7 @@ OnFocusMoved(hWinEventHook, event, hwnd, idObject, idChild, *) {
     if idObject != 0
         return
     ForegroundAt := A_TickCount
+    SetTimer GuardKeyboardFocus.Bind(hwnd), -1
     ConsoleFocused(hwnd)
     SetTimer KeyFocusCheck, -200
 }
@@ -3139,7 +3213,7 @@ FocusFollowWatch() {
     lastX := x, lastY := y
     ; Focus may only follow real movement: never take focus off the window being typed
     ; in because the pointer happens to be resting somewhere else.
-    if !moved
+    if !moved || PointerParked(x, y)
         return
     if hwnd
         hwnd := DllCall("GetAncestor", "ptr", hwnd, "uint", 2, "ptr")  ; GA_ROOT
