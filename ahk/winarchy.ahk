@@ -2283,8 +2283,8 @@ if BlockMinimize {
 }
 
 ; Omarchy menus (Zebar menu widget)
-$#SC029::ToggleAgentConsole()         ; intercept Windows Terminal's own Quake shortcut
-$#Escape::ToggleAgentConsole()
+$#SC029::ToggleAgentConsole("SC029")  ; intercept Windows Terminal's own Quake shortcut
+$#Escape::ToggleAgentConsole("Escape")
 $#+SC029::ConsoleMove()                ; focused window onto the OMP console, or back off it
 #+Escape::OpenMenu("system")          ; lock / suspend / restart / shutdown
 #k::OpenMenu("keys")                  ; keybindings

@@ -156,6 +156,22 @@ LaunchBrowser(private := false) {
         Run "msedge.exe" (private ? " --inprivate" : "")
 }
 
+; The console and the launcher run in separate AutoHotkey processes. The window
+; property identifies the focused console without a round trip to the hotkey host.
+global ConsoleProp := "WinarchyAgentConsole"
+
+ConsoleTerminalLine(focusMode := false) {
+    ; Match GlazeWM's ignore rule before it can rearrange the underlying workspace.
+    return 'wt.exe -w new ' (focusMode ? '--focus ' : '') 'new-tab --title "OMP Console" --suppressApplicationTitle'
+}
+
+OpenTerminal() {
+    terminal := Env("terminal", "wt.exe")
+    if terminal = "wt.exe" && DllCall("GetProp", "ptr", WinExist("A"), "str", ConsoleProp, "ptr")
+        terminal := ConsoleTerminalLine()
+    Run terminal
+}
+
 ; Open a command in the user's terminal (Windows Terminal if present, else its own console).
 ; Started in your home folder, the way a new terminal opens: otherwise it inherits this
 ; script's own folder (the code's ahk\), and Herdr names its workspace after that repo.

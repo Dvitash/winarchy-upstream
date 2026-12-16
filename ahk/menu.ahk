@@ -62,7 +62,7 @@ switch verb {
     case "focus-window": try WinActivate("ahk_id " arg)
     case "catalog-refresh": OmarchyCmd("catalog")
     case "start": Send "^{Esc}"
-    case "terminal": Run Env("terminal", "wt.exe")
+    case "terminal": OpenTerminal()
     case "calendar": OpenPanel("calendar", "c", 0, false, WorkingMonitor)
     ; The world clock (Omarchy's omarchy.elsewhen): bar clock middle click, Super+Ctrl+Alt+E.
     case "worldclock": OpenPanel("worldclock", "w")

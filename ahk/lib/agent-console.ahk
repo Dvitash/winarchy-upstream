@@ -12,13 +12,16 @@
 ; tiled the console into the workspace the moment it dropped down. Each console window
 ; carries a window property with its place in the row, so a Winarchy reload finds them.
 
-ConsoleProp := "WinarchyAgentConsole"
 Console := {open: false, openedAt: 0, members: [], last: 0, previous: 0, mon: 0, pending: Map(), known: Map(), seq: 0, spawning: false}
 
-ToggleAgentConsole() {
-    if Console.open
-        return ConsoleClose(true)
-    ConsoleOpen()
+ToggleAgentConsole(key) {
+    if !Console.spawning {
+        if Console.open
+            ConsoleClose(true)
+        else
+            ConsoleOpen()
+    }
+    KeyWait(key)                            ; one toggle per press, not per keyboard repeat
 }
 
 ConsoleOpen() {
@@ -33,15 +36,13 @@ ConsoleOpen() {
         Console.known[hwnd] := true
     PerMonitorDpi()
     Console.mon := WorkingMonitor()
-    Console.open := true                     ; the agent below is laid out as it is taken in
+    Console.open := true
     if !Console.members.Length && !ConsoleSpawnAgent() {
         Console.open := false
         return
     }
+    ConsoleShade(true)
     ConsoleLayout()
-    ConsoleShade(true)                       ; before the windows go on top, so it sits under them
-    for hwnd in Console.members
-        try WinSetAlwaysOnTop(true, hwnd)
     Console.openedAt := A_TickCount
     ConsoleFocusLast()
     SetTimer ConsoleWatch, 150
@@ -51,11 +52,12 @@ ConsoleOpen() {
 ; restore: give focus back to the window that had it before the console came down (the
 ; toggle key); not when focus already went somewhere else (a click outside).
 ConsoleClose(restore) {
+    SetWinDelay -1
     SetTimer ConsoleWatch, 0
     Console.open := false
-    ConsoleShade(false)
     for hwnd in Console.members
-        try WinSetAlwaysOnTop(false, hwnd), ConsolePark(hwnd)
+        ConsolePark(hwnd)                    ; HWND_BOTTOM also clears topmost
+    ConsoleShade(false)
     prev := Console.previous
     if restore && prev && !ConsoleIndex(prev) && DllCall("IsWindowVisible", "ptr", prev)
         try WinActivate(prev)
@@ -74,17 +76,14 @@ ConsoleSpawnAgent() {
     try {
         dir := EnvGet("USERPROFILE") "\Work"
         DirCreate(dir)
-        ; The title matches GlazeWM's ignore rule (templates/glazewm.yaml.tpl), so the
-        ; window is never tiled on the way in; omp renames it once it starts.
-        Run('wt.exe -w new --focus new-tab --title "OMP Console" --suppressApplicationTitle -d "' dir '" "' exe '"')
+        Run(ConsoleTerminalLine(true) ' -d "' dir '" "' exe '"')
         SetTitleMatchMode 3
-        hwnd := WinWait("OMP Console ahk_exe WindowsTerminal.exe", , 10)
+        if hwnd := WinWait("OMP Console ahk_exe WindowsTerminal.exe", , 10)
+            return ConsoleAttach(hwnd)
+        return (Osd("Windows Terminal did not open the OMP console", 2500), false)
     } finally {
         Console.spawning := false
     }
-    if !hwnd
-        return (Osd("Windows Terminal did not open the OMP console", 2500), false)
-    return ConsoleAdopt(hwnd, 600)
 }
 
 ; Takes a window into the console: out of GlazeWM's hands, then into the row (down) or
@@ -107,8 +106,18 @@ ConsoleAdopt(hwnd, wait := 1500, tiledOnly := false) {
             break
         Sleep 100
     }
-    if !WinExist(hwnd) || tiledOnly && !taken
+    if tiledOnly && !taken
         return false
+    return ConsoleAttach(hwnd)
+}
+
+; Glaze queries yield to other hotkeys and timers. Check membership at insertion, too.
+ConsoleAttach(hwnd) {
+    if ConsoleIndex(hwnd)
+        return true
+    if !WinExist(hwnd)
+        return false
+    SetWinDelay -1
     DllCall("SetProp", "ptr", hwnd, "str", ConsoleProp, "ptr", ++Console.seq)
     Console.members.Push(hwnd)
     try {
@@ -116,9 +125,11 @@ ConsoleAdopt(hwnd, wait := 1500, tiledOnly := false) {
             WinRestore(hwnd)
     }
     if Console.open {
-        ConsoleLayout()
-        try WinSetAlwaysOnTop(true, hwnd)
-        try WinActivate(hwnd)
+        if !Console.spawning {
+            ConsoleLayout()
+            Console.last := hwnd
+            try WinActivate(hwnd)
+        }
         return true
     }
     ; Moved there with the console up (Super+Shift+`): it stays up, like Omarchy's move
@@ -141,6 +152,8 @@ ConsoleRelease(hwnd) {
     ConsoleClose(false)
     try {
         WinSetAlwaysOnTop(false, hwnd)
+        if ConsoleTerminal(hwnd)
+            WinSetTitle("Windows Terminal", hwnd)   ; clear the ignore title before GlazeWM sees it
         WinHide(hwnd)                        ; shown again, GlazeWM manages it anew
         WinShow(hwnd)
         WinActivate(hwnd)
@@ -175,7 +188,9 @@ ConsoleLayout() {
     SetWinDelay -1
     for i, hwnd in Console.members {
         left := x + (i - 1) * width // n
-        try WinMove(left, t, x + i * width // n - left, height, hwnd)
+        ; Move and raise together. A parked terminal starts behind the workspace.
+        DllCall("SetWindowPos", "ptr", hwnd, "ptr", -1, "int", left, "int", t
+            , "int", x + i * width // n - left, "int", height, "uint", 0x10) ; HWND_TOPMOST, SWP_NOACTIVATE
     }
 }
 
@@ -245,27 +260,37 @@ ConsoleKeepsFocus(hwnd) {
     return false
 }
 
-; From the shell hook: a window that opens while the console is down joins it, the way a
-; window opens on Hyprland's focused (special) workspace.
-; (The agent the console starts is taken in by ConsoleSpawnAgent itself.)
+ConsoleTerminal(hwnd) {
+    try return WinGetTitle(hwnd) = "OMP Console" && WinGetProcessName(hwnd) = "WindowsTerminal.exe"
+    return false
+}
+
 ConsoleWindowCreated(hwnd) {
-    if !Console.open || Console.spawning || ConsoleIndex(hwnd)
+    ; The foreground watcher and shell hook can report the same window in either order.
+    if Console.spawning || ConsoleIndex(hwnd) || Console.pending.Has(hwnd)
         return
-    Console.pending[hwnd] := A_TickCount
-    SetTimer ConsoleTake.Bind(hwnd, 1), -50
+    if !Console.open && !ConsoleTerminal(hwnd)
+        return
+    Console.pending[hwnd] := true
+    SetTimer ConsoleTake.Bind(hwnd, 1), -1
 }
 
 ConsoleTake(hwnd, attempt) {
     ; The hook can beat the window's first show: looked at again for up to ~1.5 s.
-    if Console.open && DllCall("IsWindow", "ptr", hwnd) && !DllCall("IsWindowVisible", "ptr", hwnd) && attempt < 15
+    if DllCall("IsWindow", "ptr", hwnd) && !DllCall("IsWindowVisible", "ptr", hwnd) && attempt < 15
         return SetTimer(ConsoleTake.Bind(hwnd, attempt + 1), -100)
-    ok := false
-    try ok := Console.open && DllCall("GetAncestor", "ptr", hwnd, "uint", 2, "ptr") = hwnd
-        && IsRestorableWindow(hwnd) && !ConsoleKeepsFocus(hwnd) && !IsGame(hwnd)
-    if ok
-        ConsoleAdopt(hwnd, 1500, true)
-    Console.pending.Delete(hwnd)
-    Console.known[hwnd] := true              ; turned down, it counts as outside the console
+    try {
+        if ConsoleTerminal(hwnd)
+            return ConsoleAttach(hwnd)      ; ignored by GlazeWM, even if we just toggled closed
+        eligible := false
+        try eligible := Console.open && DllCall("GetAncestor", "ptr", hwnd, "uint", 2, "ptr") = hwnd
+            && IsRestorableWindow(hwnd) && !ConsoleKeepsFocus(hwnd) && !IsGame(hwnd)
+        if eligible
+            ConsoleAdopt(hwnd, 1500, true)
+    } finally {
+        Console.known[hwnd] := true
+        Console.pending.Delete(hwnd)
+    }
 }
 
 ; From the foreground hook: a parked console window never keeps focus (Windows hands it
@@ -278,17 +303,15 @@ ConsoleFocused(hwnd) {
 ConsoleFocusLast() {
     hwnd := ConsoleIndex(Console.last) ? Console.last : Console.members[Console.members.Length]
     Console.last := hwnd
-    try {
-        WinActivate(hwnd)
-        if !WinWaitActive(hwnd, , 0.3) {
-            DllCall("SetForegroundWindow", "ptr", hwnd)
-            WinActivate(hwnd)
-        }
-    }
+    SetWinDelay -1
+    try WinActivate(hwnd)                   ; ConsoleWatch retries if the switch was refused
 }
 
 ; Focus the top window on the screen, after the focused one was parked.
 ConsoleFocusWorkspace() {
+    if Console.open || !ConsoleIndex(WinExist("A"))
+        return
+    SetWinDelay -1
     for hwnd in WinGetList() {
         try {
             if !ConsoleIndex(hwnd) && FocusFollowEligible(hwnd) {

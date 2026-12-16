@@ -10,7 +10,7 @@ OnError ScriptLogError
 ; A key your own Startup script already has is left to it (BindUnlessUser, lib\env.ahk).
 
 for hk, fn in Map(
-    "#Enter",  (*) => Run(Env("terminal", "wt.exe")),                     ; terminal
+    "#Enter",  (*) => OpenTerminal(),                                     ; terminal
     "#+b",     (*) => LaunchBrowser(),                                    ; browser (also Super+Shift+Return)
     "#+f",     (*) => Run(Env("files", "explorer.exe")),                  ; file manager
     "#+n",     (*) => OpenEditor(),                                       ; editor
