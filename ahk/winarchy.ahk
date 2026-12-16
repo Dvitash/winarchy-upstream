@@ -2267,19 +2267,69 @@ if Env("takeOverWinSpace", "1") = "1" {
 } else
     Hotkey "#!Space", (*) => OpenMenu("root")                      ; Omarchy menu
 
-; Do not synthesize Alt+Space while Super is down: that can open the other menu
-; binding. A second Flow invocation brings the existing launcher to the front.
+; Connect to Flow's existing single-instance pipe. Starting a second .NET process
+; adds startup latency; synthesizing Alt+Space also collides with dictation.
 OpenFlowLauncher() {
+    static follow := 0
+    if follow {
+        SetTimer follow, 0
+        follow := 0
+    }
     if WinActive("ahk_exe Flow.Launcher.exe")
         return Send("{Esc}")
     if !(flow := Env("flow"))
-        return Send(Env("flowHotkey", "!{Space}"))
+        return
     previous := WinExist("A")
-    Run('"' flow '"')
-    ; The tray process can show its search box without receiving keyboard focus.
+    mon := WorkMonitor()
+    DetectHiddenWindows true
+    if hwnd := WinExist("Flow.Launcher ahk_exe Flow.Launcher.exe")
+        CenterFlowLauncher(hwnd, mon)
+    if !SignalFlowLauncher() {
+        Run('"' flow '"')
+        ; First startup honors HideOnStartup, so signal it once the main window exists.
+        if hwnd := WinWait("Flow.Launcher ahk_exe Flow.Launcher.exe", , 5) {
+            CenterFlowLauncher(hwnd, mon)
+            SignalFlowLauncher()
+        }
+    }
     DetectHiddenWindows false
-    if (hwnd := WinWait("ahk_exe Flow.Launcher.exe", , 2)) && WinActive(previous)
-        try WinActivate(hwnd)
+    SetWinDelay -1
+    if (hwnd := WinWait("Flow.Launcher ahk_exe Flow.Launcher.exe", , 2)) {
+        CenterFlowLauncher(hwnd, mon)
+        if WinActive(previous)
+            try WinActivate(hwnd)
+        ; Results change the window height. Center the actual box, not Flow's
+        ; "Center" setting, which places the search field at one-quarter height.
+        follow := (*) => DllCall("IsWindowVisible", "ptr", hwnd)
+            ? CenterFlowLauncher(hwnd, mon) : SetTimer(follow, 0)
+        SetTimer follow, 16
+    }
+}
+
+SignalFlowLauncher() {
+    pipe := "\\.\pipe\Flow.Launcher_Unique_Application_Mutex" A_UserName ":SingeInstanceIPCChannel"
+    handle := DllCall("CreateFile", "str", pipe, "uint", 0x40000000, "uint", 0
+        , "ptr", 0, "uint", 3, "uint", 0, "ptr", 0, "ptr")
+    if handle = -1
+        return false
+    DllCall("CloseHandle", "ptr", handle)
+    return true
+}
+
+CenterFlowLauncher(hwnd, mon) {
+    PerMonitorDpi()
+    if mon > MonitorGetCount()
+        mon := MonitorGetPrimary()
+    MonitorGetWorkArea mon, &l, &t, &r, &b
+    t += Round(Integer(Env("barHeight", 26)) * MonitorDpi(mon) / 96)
+    try {
+        WinGetPos &x, &y, &w, &h, hwnd
+        nx := l + (r - l - w) // 2
+        ny := t + (b - t - h) // 2
+        if x != nx || y != ny
+            DllCall("SetWindowPos", "ptr", hwnd, "ptr", 0, "int", nx, "int", ny
+                , "int", 0, "int", 0, "uint", 0x0015) ; NOSIZE|NOZORDER|NOACTIVATE
+    }
 }
 
 ; Herdr (Omarchy's terminal workspace). Windows keeps Super+Ctrl+Return for Narrator,
