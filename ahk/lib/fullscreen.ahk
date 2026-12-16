@@ -1,3 +1,26 @@
+; Never activate an unused slot. Prefer this monitor, then a single F1 elsewhere.
+FocusFirstFullscreen(*) {
+    list := WorkspaceList(GlazeQuery("workspaces"))
+    monitor := "", target := "", matches := 0
+    for ws in list
+        if ws.focused
+            monitor := ws.monitor
+    for ws in list {
+        if !RegExMatch(ws.name, "^fs\d+-1$")
+            continue
+        target := ws.name
+        matches++
+        if ws.monitor = monitor {
+            matches := 1
+            break
+        }
+    }
+    if matches = 1 {
+        Glaze("focus --workspace " target)
+        SetTimer GameWorkspaceSync, -300
+    }
+}
+
 ; Number keys still address the five regular workspaces while a temporary one is active.
 WorkspaceGroup(ws, list) {
     if IsInteger(ws.name)

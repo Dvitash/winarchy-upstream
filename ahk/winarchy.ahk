@@ -196,6 +196,7 @@ OnExit UnhookWorkspace
 HoverPlace := Env("openOnHoveredMonitor", "1") = "1"
 if LocalWorkspaces {
     RecoverFullscreenHomes()
+    BindUnlessUser("#F1", FocusFirstFullscreen)
     Loop 5 {
         Hotkey("<#" A_Index, SwitchLocalWorkspace.Bind(1, A_Index))
         Hotkey("<#+" A_Index, SwitchLocalWorkspace.Bind(2, A_Index))
@@ -2846,6 +2847,10 @@ OnRescuedKey(wParam, *) {
         , cycles := ["--next-active-workspace", "--prev-active-workspace", "--recent-workspace"]
     kind := wParam // 100, arg := Mod(wParam, 100)
     global LocalWorkspaces
+    if LocalWorkspaces && kind = 8 && arg = 5 {
+        FocusFirstFullscreen()
+        return 1
+    }
     if LocalWorkspaces && kind >= 1 && kind <= 3 {
         if arg >= 1 && arg <= 5
             SwitchLocalWorkspace(kind, arg)
