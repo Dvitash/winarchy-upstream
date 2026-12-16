@@ -11,7 +11,7 @@ OnError ScriptLogError
 
 for hk, fn in Map(
     "#Enter",  (*) => Run(Env("terminal", "wt.exe")),                     ; terminal
-    "#+b",     (*) => OpenBrowser(),                                      ; browser (also Super+Shift+Return)
+    "#+b",     (*) => LaunchBrowser(),                                    ; browser (also Super+Shift+Return)
     "#+f",     (*) => Run(Env("files", "explorer.exe")),                  ; file manager
     "#+n",     (*) => OpenEditor(),                                       ; editor
     "#+m",     (*) => RunIfInstalled(A_AppData "\Spotify\Spotify.exe", "https://open.spotify.com"),   ; music
@@ -26,11 +26,6 @@ for hk, fn in Map(
 ; The web apps' keys: HEY (Super+Shift+E), its calendar (+C), ChatGPT (+A), YouTube (+Y),
 ; WhatsApp (+Alt+G), ... (default/webapps.json; Super+K lists them all).
 BindWebAppKeys()
-
-OpenBrowser() {
-    exe := Env("browser")
-    try Run(exe ? '"' exe '"' : "https://")
-}
 
 OpenEditor() {
     editor := Env("editor", "notepad.exe")

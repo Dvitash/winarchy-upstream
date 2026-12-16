@@ -2558,8 +2558,8 @@ DibToPng(dib, path) {
 #^!z::Send "#{Esc}"                               ; reset zoom
 
 ; Super + Shift + Return: browser (Omarchy v4); + Alt + B: private window
-#+Enter::OpenBrowser()
-#+!b::OpenBrowser(true)
+#+Enter::LaunchBrowser()
+#+!b::LaunchBrowser(true)
 
 ; More of Omarchy's keys (default/hypr/bindings/utilities.lua, media.lua). Keys a script of
 ; your own in the Startup folder has stay yours (BindUnlessUser).
@@ -2614,14 +2614,6 @@ ToggleFullscreenDesktop() {
     ToggleBar(full ? "on" : "off")
     ApplyGaps(full, full)
     Osd("Full screen desktop " (full ? "off" : "on"))
-}
-
-OpenBrowser(private := false) {
-    exe := Env("browser")
-    args := private ? " " Env("browserPrivate", "--incognito") : ""
-    try Run(exe ? '"' exe '"' args : "https://")
-    catch
-        Run "msedge.exe" (private ? " --inprivate" : "")
 }
 
 ; --- Toggles ----------------------------------------------------------------

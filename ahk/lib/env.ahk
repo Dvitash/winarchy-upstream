@@ -145,6 +145,17 @@ OmarchyCmdLine(args*) {
     return cmd
 }
 
+LaunchBrowser(private := false) {
+    exe := Env("browser")
+    flag := Env("browserPrivate", "--incognito")
+    ; Zen and Firefox read Shift at startup as a request for Troubleshoot Mode.
+    if flag = "-private-window"
+        KeyWait("Shift", "L")
+    try Run(exe ? '"' exe '"' (private ? " " flag : "") : "https://")
+    catch
+        Run "msedge.exe" (private ? " --inprivate" : "")
+}
+
 ; Open a command in the user's terminal (Windows Terminal if present, else its own console).
 ; Started in your home folder, the way a new terminal opens: otherwise it inherits this
 ; script's own folder (the code's ahk\), and Herdr names its workspace after that repo.
