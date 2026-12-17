@@ -22,10 +22,16 @@ FocusFullscreenSlot(slot, *) {
 ; Selecting an already displayed slot doesn't generate a workspace transition.
 SelectWorkspace(name) {
     global GameHome
-    if !GameHome.Count
-        return Glaze("focus --workspace " name)
-    if FullscreenCommand("focus --workspace " name)
+    if WorkspaceCommand("focus --workspace " name) && GameHome.Count
         GameWorkspaceSync(name)
+}
+
+WorkspaceCommand(cmd) {
+    reply := GlazeSocket.Request("command " cmd, &sent)
+    ; A lost acknowledgement doesn't mean a move or wheel step failed. Never send it twice.
+    if sent
+        return InStr(reply, '"success":true}') != 0
+    return FullscreenCommand(cmd)
 }
 
 ; Number keys still address the five regular workspaces while a temporary one is active.

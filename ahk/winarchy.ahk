@@ -8,6 +8,7 @@ Persistent()
 #Include lib\compose.ahk
 #Include lib\widgets.ahk
 #Include lib\agent-console.ahk
+#Include lib\glaze.ahk
 #Include lib\fullscreen.ahk
 
 ; Omarchy extras that GlazeWM can't do itself: the bar's screen space, menus,
@@ -2514,8 +2515,8 @@ MoveDraggedWindow() {
 }
 
 ; Super + scroll: next / previous workspace
-#WheelDown::Glaze("focus --next-active-workspace")
-#WheelUp::Glaze("focus --prev-active-workspace")
+#WheelDown::WorkspaceCommand("focus --next-active-workspace")
+#WheelUp::WorkspaceCommand("focus --prev-active-workspace")
 
 ; Ctrl + Alt + Tab: focus the next / previous monitor
 ^!Tab::FocusMonitor(1)
@@ -2829,12 +2830,11 @@ OpenMenu(route) {
 }
 
 SwitchLocalWorkspace(kind, slot, *) {
-    global GlazeCli
     list := WorkspaceList(GlazeQuery("workspaces"))
     for ws in list {
         if ws.focused && (group := WorkspaceGroup(ws, list)) >= 0 {
             name := group * 5 + slot
-            if kind != 1 && RunWait('"' GlazeCli '" command move --workspace ' name, , "Hide")
+            if kind != 1 && !WorkspaceCommand("move --workspace " name)
                 return
             if kind != 3
                 SelectWorkspace(name)
@@ -3087,6 +3087,8 @@ WindowUnderCursor() {
 GlazeQuery(what) {
     global GlazeCli
     static seq := 0
+    if what = "workspaces" && (reply := GlazeSocket.Request("query workspaces", &sent)) != ""
+        return reply
     ; A file of its own per call: RunWait lets another thread run meanwhile, and two queries
     ; writing one file could hand either caller the other's (or half of it).
     tmp := A_Temp "\glazewm-" what "-" DllCall("GetCurrentProcessId") "-" (++seq) ".json"
@@ -3100,7 +3102,7 @@ GlazeQuery(what) {
 }
 
 ; {id, state, workspace} of the GlazeWM window with this handle, or 0. `json`: a
-; `query workspaces` the caller already has (each query is two processes).
+; `query workspaces` the caller already has.
 GlazeWindowInfo(hwnd, json := "") {
     if !hwnd
         return 0
