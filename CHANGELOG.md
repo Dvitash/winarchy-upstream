@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: an app started with a launch key (`Super + Shift + Return` for the browser, `Super + Return`…) could open on another monitor and jump to the one under the mouse half a second later. GlazeWM opens new windows on its focused monitor, which stays behind when you point at an empty desktop or the bar. The keys now focus the monitor you're working on first, so the window opens there.
 - Fixed: the top bar flashed when switching from a fullscreen app to a regular workspace.
 - Fixed: the first `Super + Space` on a monitor after logging in, playing a game or a display change took about half a second, because it had to start the menu's window. Every monitor now keeps a loaded, hidden menu ready, so the first open is as quick as the rest.
 - Fixed: `Super + 1..5` switched workspaces on the last monitor that had a focused window, not the one you were pointing at, so over an empty desktop the keys seemed to do nothing. They now act on the monitor under the mouse. `Super + F1..F10` picks its fullscreen slot the same way.

@@ -232,7 +232,7 @@ KeyMonitorAt := 0
 PointerGuard := 0
 OnMessage 0x0020, GuardCursor       ; WM_SETCURSOR
 OnMessage 0x0021, GuardClick        ; WM_MOUSEACTIVATE
-OnMessage 0x5559, (*) => GuardKeyboardFocus(WinExist("A"), true)
+OnMessage 0x5559, OnLaunchKey       ; launchers.ahk: a launch key, before it starts the app
 PointerWatch()
 SetTimer PointerWatch, 100
 FocusMoveHook := DllCall("SetWinEventHook", "uint", 0x0003, "uint", 0x0003, "ptr", 0
@@ -2740,8 +2740,8 @@ DibToPng(dib, path) {
 #^!z::Send "#{Esc}"                               ; reset zoom
 
 ; Super + Shift + Return: browser (Omarchy v4); + Alt + B: private window
-#+Enter::LaunchBrowser()
-#+!b::LaunchBrowser(true)
+#+Enter::OnLaunchKey(), LaunchBrowser()
+#+!b::OnLaunchKey(), LaunchBrowser(true)
 
 ; More of Omarchy's keys (default/hypr/bindings/utilities.lua, media.lua). Keys a script of
 ; your own in the Startup folder has stay yours (BindUnlessUser).
@@ -3143,7 +3143,7 @@ WindowUnderCursor() {
 GlazeQuery(what) {
     global GlazeCli
     static seq := 0
-    if what = "workspaces" && (reply := GlazeSocket.Request("query workspaces", &sent)) != ""
+    if what ~= "^(workspaces|focused)$" && (reply := GlazeSocket.Request("query " what, &sent)) != ""
         return reply
     ; A file of its own per call: RunWait lets another thread run meanwhile, and two queries
     ; writing one file could hand either caller the other's (or half of it).
@@ -3342,6 +3342,29 @@ WorkMonitor() {
         return KeyMonitor
     PerMonitorDpi()
     return MonitorUnderMouse()
+}
+
+; A launch key, here or in launchers.ahk (0x5559, sent before it starts the app): the app's
+; window opens on the working monitor and takes keyboard focus, so park the pointer.
+OnLaunchKey(*) {
+    FocusWorkMonitor()
+    GuardKeyboardFocus(WinExist("A"), true)
+}
+
+; GlazeWM adds a new window to its focused workspace, wherever the window first appears,
+; and keeps that focus on the last monitor with a focused window. Pointing at an empty
+; desktop, the bar or a window focus didn't follow onto, a key's app opened on the monitor
+; you had left and HoverPlaceWindow moved it across half a second later. Focusing the
+; working monitor before the app starts makes GlazeWM open the window there.
+FocusWorkMonitor() {
+    global HoverPlace
+    if !HoverPlace || MonitorGetCount() < 2
+        return
+    PerMonitorDpi()
+    mon := WorkMonitor()
+    focused := GlazeFocusedMonitor()
+    if focused && focused != mon
+        WorkspaceCommand("focus --monitor " MonitorPosition(mon))
 }
 
 UnhookFocusMove(*) {

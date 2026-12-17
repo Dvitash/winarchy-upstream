@@ -3,13 +3,14 @@
 #Include %A_LineFile%\..\env.ahk
 #Include %A_LineFile%\..\osd.ahk
 
-; Signal the shortcut before the app starts. A remapped key may not reset
-; AutoHotkey's physical keyboard idle timer.
+; Signal the shortcut before the app starts, and wait for the host: it focuses the
+; monitor you are working on, where GlazeWM then opens the app's window (OnLaunchKey).
+; A remapped key may not reset AutoHotkey's physical keyboard idle timer.
 LaunchFromKey(action, hk) {
     previous := A_DetectHiddenWindows
     DetectHiddenWindows true
     try if host := WinExist(Env("code") "\ahk\winarchy.ahk ahk_class AutoHotkey")
-        PostMessage 0x5559, 0, 0, , host
+        SendMessage 0x5559, 0, 0, , host, , , , 300
     DetectHiddenWindows previous
     action(hk)
 }
