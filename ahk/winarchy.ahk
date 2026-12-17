@@ -417,6 +417,8 @@ ReloadScript(path) {
 ; and the keys you would reach for to fix it are the ones that are gone. So restart it -
 ; whichever build is selected. The experimental animations build gets one extra rule: if it
 ; quits twice within 5 minutes, animations are switched off and the official build is used.
+; Winarchy's own build (glazewmBuild "fork") gets the same way out, for this session only:
+; the official build runs until the next apply or login, and the selection stays.
 SetTimer GlazeGuard, 3000
 
 ; GlazeWM is running - as opposed to only its CLI, which is also called glazewm.exe (the
@@ -480,8 +482,9 @@ ProcessSnapshot(fresh := false) {
 }
 
 GlazeGuard() {
-    static gone := 0, deaths := []
-    exe := Env("glazewm")
+    static gone := 0, deaths := [], fallback := ""
+    exe := fallback ? fallback : Env("glazewm")
+    fork := InStr(exe, "\glazewm-fork\")
     if GlazeWmRunning() {
         gone := 0
         return
@@ -497,6 +500,13 @@ GlazeGuard() {
     ; The animation build's file is gone (Defender quarantines it at times: unsigned, built
     ; here): no restart can work, so go to the official build at once. Toggle > Window
     ; Animations then puts it back (`animations setup`: one admin prompt, no rebuild).
+    if fork && !FileExist(exe) {
+        gone := 0, fallback := Env("glazewmOfficial")
+        WmLog("Winarchy's GlazeWM is missing (antivirus?): running the official GlazeWM until the next apply")
+        Osd("Winarchy's GlazeWM is gone (Windows Defender?): the official GlazeWM runs. winarchy glazewm fork puts it back", 6000)
+        RunGlaze(fallback)
+        return
+    }
     if InStr(exe, "\glazewm-animations\") && !FileExist(exe) {
         gone := 0
         WmLog("GlazeWM animation build is missing (antivirus?): switching animations off")
@@ -520,6 +530,13 @@ GlazeGuard() {
         OmarchyCmd("animations", "off")
         return
     }
+    if fork && deaths.Length >= 2 {
+        deaths := [], fallback := Env("glazewmOfficial")
+        WmLog("Winarchy's GlazeWM stopped twice: running the official GlazeWM until the next apply")
+        Osd("Winarchy's GlazeWM stopped twice: the official GlazeWM runs until the next apply", 4000)
+        RunGlaze(fallback)
+        return
+    }
     ; The official build has nothing to fall back to, so keep restarting it - but not
     ; forever: something that dies this often needs a person, not another restart.
     if deaths.Length > 5 {
@@ -528,6 +545,10 @@ GlazeGuard() {
         return
     }
     WmLog("GlazeWM stopped: restarting it")
+    RunGlaze(exe)
+}
+
+RunGlaze(exe) {
     SplitPath exe, , &dir
     try Run('"' exe '"', dir)
     catch as e

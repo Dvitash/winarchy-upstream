@@ -1,9 +1,13 @@
-# Window animations (experimental): GlazeWM built from its open animation pull request
-# (glzr-io/glazewm#1392), which animates with DWM-thumbnail stand-ins inside the WM.
-# The official GlazeWM stays installed; `winarchy animations on|off` switches between
-# them. Setup downloads the build .github/workflows/prebuilt.yml published for the pinned
-# commit (GPL-3.0, released with its complete source); `winarchy animations build`, or a
-# commit with no published build, compiles it on this PC instead.
+# Which GlazeWM runs. The official one stays installed and is the fallback for both others:
+# - Window animations (experimental): GlazeWM built from its open animation pull request
+#   (glzr-io/glazewm#1392), which animates with DWM-thumbnail stand-ins inside the WM.
+#   `winarchy animations on|off` switches to it and back. Setup downloads the build
+#   .github/workflows/prebuilt.yml published for the pinned commit (GPL-3.0, released with
+#   its complete source); `winarchy animations build`, or a commit with no published build,
+#   compiles it on this PC instead.
+# - Winarchy's GlazeWM (config glazewmBuild "fork"): Dvitash/glazewm, GlazeWM with
+#   winarchy's fixes, downloaded from that repo's release of the commit default/prebuilt.json
+#   pins. Animations, when on, still win: that build has its own fork underneath.
 
 $AnimDir = Join-Path $Data 'glazewm-animations'
 $AnimSrc = Join-Path $Data 'build\glazewm'
@@ -198,16 +202,14 @@ function Get-AnimationPrebuilt {
     if ($pin -and $pin.commit -eq (Get-Config).animations.source.commit) { $pin }
 }
 
-# Downloads the published build (its zip holds the installed layout: glazewm.exe,
-# glazewm-watcher.exe, cli\glazewm.exe) and puts it in place, no compiler needed. Each file
-# goes from the zip straight to its excluded path: unpacked anywhere else (%TEMP%), Defender
-# scans it and, once it has flagged the build, blocks it there.
-function Install-AnimationPrebuilt($pin) {
-    Assert-AnimationBuildStopped
+# Downloads a pinned GlazeWM zip (the installed layout: glazewm.exe, glazewm-watcher.exe,
+# cli\glazewm.exe) into $dir, no compiler needed. Each file goes from the zip straight to
+# its path: unpacked anywhere else (%TEMP%), Defender scans it and, once it has flagged the
+# build, blocks it there. build.json ($info) comes last.
+function Install-GlazeZip($pin, [string]$dir, $info) {
     $zipFile = Join-Path ([IO.Path]::GetTempPath()) "winarchy-glazewm-$([guid]::NewGuid().ToString('N')).zip"
     $zip = $null
     try {
-        Log "downloading the GlazeWM animation build ($($pin.commit.Substring(0, 12)))"
         Save-PinnedFile $pin.url $pin.sha256 $zipFile
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         $zip = [IO.Compression.ZipFile]::OpenRead($zipFile)
@@ -215,15 +217,22 @@ function Install-AnimationPrebuilt($pin) {
         foreach ($e in $zip.Entries) { $entries[$e.FullName -replace '/', '\'] = $e }
         foreach ($f in $AnimFiles.Values) { if (-not $entries[$f]) { throw "the download has no $f" } }
         # Gone until all three are in: a half-replaced set must not pass for the pinned build.
-        Remove-Item -LiteralPath (Join-Path $AnimDir 'build.json') -Force -ErrorAction SilentlyContinue
-        New-Item -ItemType Directory -Force (Join-Path $AnimDir 'cli') | Out-Null
-        foreach ($f in $AnimFiles.Values) { [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[$f], (Join-Path $AnimDir $f), $true) }
-        Write-Json (Join-Path $AnimDir 'build.json') ([ordered]@{ repo = $pin.source; commit = $pin.commit; built = (Get-Date).ToString('s'); prebuilt = $pin.url })
-        Log "animation build ready: $AnimDir (downloaded)"
+        Remove-Item -LiteralPath (Join-Path $dir 'build.json') -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force (Join-Path $dir 'cli') | Out-Null
+        foreach ($f in $AnimFiles.Values) { [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[$f], (Join-Path $dir $f), $true) }
+        Write-Json (Join-Path $dir 'build.json') $info
     } finally {
         if ($zip) { $zip.Dispose() }
         Remove-Item -LiteralPath $zipFile -Force -ErrorAction SilentlyContinue
     }
+}
+
+# The published animation build, put in place.
+function Install-AnimationPrebuilt($pin) {
+    Assert-AnimationBuildStopped
+    Log "downloading the GlazeWM animation build ($($pin.commit.Substring(0, 12)))"
+    Install-GlazeZip $pin $AnimDir ([ordered]@{ repo = $pin.source; commit = $pin.commit; built = (Get-Date).ToString('s'); prebuilt = $pin.url })
+    Log "animation build ready: $AnimDir (downloaded)"
 }
 
 # Puts back a build that is gone (Defender took it): the one built here, else the download.
@@ -359,11 +368,87 @@ function Invoke-AnimationOffer {
     }
 }
 
-# Which GlazeWM should run: the animation build when animations are on and it exists.
+# Which GlazeWM should run: the animation build when animations are on and it exists, else
+# Winarchy's build when config glazewmBuild selects it and it is installed, else the
+# official one.
 function Get-SelectedGlazeWM($p) {
-    $b = Get-AnimationBuild
-    if ((Get-Config).animations.enabled -and $b) { return $b }
+    $cfg = Get-Config
+    if ($cfg.animations.enabled -and ($b = Get-AnimationBuild)) { return $b }
+    if ($cfg.glazewmBuild -eq 'fork' -and ($f = Get-ForkBuild)) { return $f }
     [ordered]@{ exe = $p.glazewmOfficial; cli = $p.glazewmCliOfficial }
+}
+
+# --- Winarchy's GlazeWM build (config glazewmBuild "fork") --------------------------------
+# Dvitash/glazewm publishes one immutable release per commit (tag winarchy-<commit>, asset
+# glazewm-windows-x64.zip); default/prebuilt.json "glazewm-fork" pins the commit, url and
+# SHA-256. Every commit gets a folder of its own, so the next one installs while this one
+# runs, and the following apply (or login) switches over.
+$ForkRoot = Join-Path $Data 'glazewm-fork'
+
+# The pinned release, or $null while default/prebuilt.json pins none (the official GlazeWM runs).
+function Get-ForkPin {
+    $pin = Get-Prebuilt 'glazewm-fork'
+    if ($pin -and $pin.commit -match '^[0-9a-f]{40}$') { $pin }
+}
+
+# The pinned build with all its files in place, else $null.
+function Get-ForkBuild {
+    if (-not ($pin = Get-ForkPin)) { return $null }
+    $dir = Join-Path $ForkRoot $pin.commit
+    foreach ($f in $AnimFiles.Values) { if (-not (Test-Path (Join-Path $dir $f))) { return $null } }
+    $info = Read-Json (Join-Path $dir 'build.json')
+    if ($info.sha256 -ne $pin.sha256) { return $null }
+    [ordered]@{ exe = Join-Path $dir 'glazewm.exe'; cli = Join-Path $dir 'cli\glazewm.exe'; commit = $pin.commit; tag = $pin.tag; installed = $info.installed }
+}
+
+function Install-ForkBuild {
+    if (-not ($pin = Get-ForkPin)) { throw 'no Winarchy GlazeWM release is pinned (default/prebuilt.json "glazewm-fork")' }
+    $dir = Join-Path $ForkRoot $pin.commit
+    Log "downloading Winarchy's GlazeWM ($($pin.source) $($pin.tag))"
+    Install-GlazeZip $pin $dir ([ordered]@{ repo = $pin.source; commit = $pin.commit; tag = $pin.tag; version = $pin.version; url = $pin.url; sha256 = $pin.sha256; installed = (Get-Date).ToString('s') })
+    Log "Winarchy's GlazeWM ready: $dir"
+}
+
+# install, update and doctor -Fix (Install-Dependencies): the selected build, downloaded
+# when it is missing. Offline or a bad download: the official GlazeWM keeps running.
+function Install-ForkStep {
+    if ((Get-Config).glazewmBuild -ne 'fork' -or -not (Get-ForkPin) -or (Get-ForkBuild)) { return }
+    Write-Step "Winarchy's GlazeWM"
+    try { Install-ForkBuild; Write-Ok "installed $((Get-ForkPin).tag)" }
+    catch { Add-Unfinished "Winarchy's GlazeWM not installed ($($_.Exception.Message)); the official GlazeWM runs meanwhile. Try again: winarchy glazewm fork" }
+}
+
+# Earlier commits' folders, once nothing runs from them and login no longer starts them
+# ($keep: the GlazeWM now selected). The pinned one stays, selected or not.
+function Remove-StaleForkBuilds([string]$keep) {
+    if (-not (Test-Path -LiteralPath $ForkRoot)) { return }
+    $pinned = (Get-ForkPin).commit
+    $inUse = @(@($keep) + @(Get-Process glazewm, glazewm-watcher -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Path } catch {} }) | Where-Object { $_ })
+    foreach ($d in Get-ChildItem -LiteralPath $ForkRoot -Directory) {
+        if ($d.Name -eq $pinned -or ($inUse | Where-Object { $_.StartsWith("$($d.FullName)\", [StringComparison]::OrdinalIgnoreCase) })) { continue }
+        Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction SilentlyContinue
+        Log "Winarchy's GlazeWM $($d.Name): removed (an earlier pin)"
+    }
+}
+
+function Invoke-GlazeWMBuild([string]$action) {
+    switch ($action) {
+        'fork' {
+            if (-not (Get-ForkBuild)) { Install-ForkBuild }
+            Set-ConfigValue 'glazewmBuild' 'fork'; Use-Lock { Invoke-Apply }
+        }
+        'official' { Set-ConfigValue 'glazewmBuild' 'official'; Use-Lock { Invoke-Apply } }
+        default {
+            $cfg = Get-Config
+            $pin = Get-ForkPin
+            $f = Get-ForkBuild
+            "selected:          $(if ($cfg.glazewmBuild -eq 'fork') { 'fork' } else { 'official' })$(if ($cfg.animations.enabled -and (Get-AnimationBuild)) { ' (window animations are on: their build runs instead)' })"
+            "pinned fork:       $(if ($pin) { "$($pin.source) $($pin.tag)" } else { 'none (default/prebuilt.json "glazewm-fork")' })"
+            "installed fork:    $(if ($f) { "$(Split-Path $f.exe), $($f.installed)" } else { 'not installed (winarchy glazewm fork)' })"
+            $r = Get-GlazeWmProcess | Select-Object -First 1
+            "running GlazeWM:   $(if ($r) { Get-GlazeWMPath $r (Get-Paths) } else { 'not running' })"
+        }
+    }
 }
 
 # The official GlazeWM runs with UI access, so its path can't be read from a normal
@@ -373,7 +458,8 @@ function Get-GlazeWMPath($proc, $p) {
 }
 
 # Restart GlazeWM when the running one isn't the selected build. wm-exit restores every
-# window (hidden workspaces included) before the other build takes over. -NoRestart (the
+# window (hidden workspaces included) before the other build takes over, and the new one
+# gets each window back on the workspace it was on (Restore-GlazeLayout). -NoRestart (the
 # install's apply): with none running, leave the start to Start-Everything, once.
 function Switch-GlazeWM($p, [switch]$NoRestart) {
     $want = $p.glazewm
@@ -382,14 +468,164 @@ function Switch-GlazeWM($p, [switch]$NoRestart) {
     if (-not $running -and ($NoRestart -or (Test-GlazeWmMutex))) { return }
     if ($running.Count -eq 1 -and (Get-GlazeWMPath $running[0] $p) -eq $want) { return }
     Write-Utf8 $SwitchFlag (Get-Date).ToString('s')
+    $layout = $null
     foreach ($r in $running) {
         $cli = Join-Path (Split-Path (Get-GlazeWMPath $r $p)) 'cli\glazewm.exe'
-        if (Test-Path $cli) { & $cli command wm-exit 2>$null | Out-Null }
-        if (-not $r.WaitForExit(10000)) { Stop-Process -Id $r.Id -Force -ErrorAction SilentlyContinue }
+        if (Test-Path $cli) {
+            if (-not $layout) { $layout = Get-GlazeLayout $cli }
+            & $cli command wm-exit 2>$null | Out-Null
+        }
+        if (-not $r.WaitForExit(10000)) { throw 'GlazeWM did not exit. Leaving the running manager in place.' }
     }
     Start-Sleep -Milliseconds 500
     Start-GlazeWM $want
+    if ($layout) {
+        try { Restore-GlazeLayout (Join-Path (Split-Path $want) 'cli\glazewm.exe') $layout }
+        catch { Log "GlazeWM layout not restored: $($_.Exception.Message)" }
+    }
     Log "GlazeWM switched to $want"
+}
+
+# The windows under a workspace's container tree, in tiling order.
+function Get-GlazeLayoutWindows($node, [string]$workspace) {
+    foreach ($c in @($node.children)) {
+        if ($c.type -eq 'window') { [pscustomobject]@{ handle = [long]$c.handle; id = $c.id; workspace = $workspace; state = $c.state.type } }
+        elseif ($c.children) { Get-GlazeLayoutWindows $c $workspace }
+    }
+}
+
+# Where each window is, by its handle: the one thing a freshly started GlazeWM shares with
+# the one before it (container ids are new). Started afresh, GlazeWM puts every window,
+# hidden workspaces' too, on the workspace its monitor shows. $null: GlazeWM did not answer.
+function Get-GlazeLayout([string]$cli) {
+    $reply = try { & $cli query workspaces 2>$null | ConvertFrom-Json } catch { $null }
+    if (-not $reply.success) { return $null }
+    $ws = @($reply.data.workspaces)
+    $focused = try { (& $cli query focused 2>$null | ConvertFrom-Json).data.focused } catch { $null }
+    [pscustomobject]@{
+        windows          = @(foreach ($w in $ws) { Get-GlazeLayoutWindows $w $w.name })
+        displayed        = @($ws | Where-Object isDisplayed | ForEach-Object name)
+        focusedWorkspace = @($ws | Where-Object hasFocus | ForEach-Object name)[0]
+        focusedHandle    = $(if ($focused.type -eq 'window') { [long]$focused.handle })
+    }
+}
+
+# Native calls for Restore-GlazeLayout: is a window cloaked by the shell, and uncloak it the
+# way GlazeWM's own 'cloak' hide method does (IApplicationView::SetCloak(1, 0), the shell's
+# undocumented interfaces as wm-platform's com.rs declares them), on an STA thread as the
+# shell's objects need.
+function Initialize-ShellCloak {
+    if ('Winarchy.ShellCloak' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+namespace Winarchy {
+    [ComImport, Guid("6D5140C1-7436-11CE-8034-00AA006009FA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellServiceProvider {
+        [PreserveSig] int QueryService(ref Guid service, ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object obj);
+    }
+    [ComImport, Guid("1841C6D7-4F9D-42C0-AF41-8747538F10E5"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IApplicationViewCollection {
+        void M1(); void M2(); void M3();
+        [PreserveSig] int GetViewForHwnd(IntPtr hwnd, out IApplicationView view);
+    }
+    [ComImport, Guid("372E1D3B-38D3-42E4-A15B-8AB2B178F513"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IApplicationView {
+        void M1(); void M2(); void M3(); void M4(); void M5(); void M6(); void M7(); void M8(); void M9();
+        [PreserveSig] int SetCloak(uint cloakType, int cloakFlag);
+    }
+    public static class ShellCloak {
+        [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+        // Shown (WS_VISIBLE) but cloaked by the shell (DWMWA_CLOAKED 14, DWM_CLOAKED_SHELL 2):
+        // how GlazeWM leaves a window on a workspace it hides.
+        public static bool IsShellCloaked(IntPtr hwnd) {
+            int v;
+            return IsWindow(hwnd) && IsWindowVisible(hwnd) && DwmGetWindowAttribute(hwnd, 14, out v, 4) == 0 && (v & 2) != 0;
+        }
+        // 0 on success, else the HRESULT.
+        public static int Uncloak(IntPtr hwnd) {
+            int hr = unchecked((int)0x80004005);
+            var t = new Thread(() => {
+                try {
+                    var shell = (IShellServiceProvider)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("C2F03A33-21F5-47FA-B4BB-156362A2F239")));
+                    Guid iid = typeof(IApplicationViewCollection).GUID;
+                    object views;
+                    hr = shell.QueryService(ref iid, ref iid, out views);
+                    if (hr != 0) return;
+                    IApplicationView view;
+                    hr = ((IApplicationViewCollection)views).GetViewForHwnd(hwnd, out view);
+                    if (hr != 0) return;
+                    hr = view.SetCloak(1, 0);
+                } catch (Exception e) { hr = e.HResult; }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            t.Join(5000);
+            return hr;
+        }
+    }
+}
+'@
+}
+
+# The windows the GlazeWM before managed that the new one left out because they are still
+# cloaked: the one before hid them (a hidden workspace) and its exit did not show them
+# again. Only those: visible, shell-cloaked, and missing from the new GlazeWM. Uncloaked,
+# the new GlazeWM takes them on (EVENT_OBJECT_UNCLOAKED). $true when there were any.
+function Show-OrphanedWindows($layout, $now) {
+    $known = [Collections.Generic.HashSet[long]]::new()
+    foreach ($w in $now.windows) { [void]$known.Add($w.handle) }
+    $orphans = @($layout.windows | Where-Object { -not $known.Contains($_.handle) })
+    if (-not $orphans) { return $false }
+    Initialize-ShellCloak
+    $shown = $false
+    foreach ($w in $orphans) {
+        if (-not [Winarchy.ShellCloak]::IsShellCloaked([IntPtr]$w.handle)) { continue }
+        $hr = [Winarchy.ShellCloak]::Uncloak([IntPtr]$w.handle)
+        Log ("GlazeWM switch: window {0} was left cloaked: {1}" -f $w.handle, $(if ($hr -eq 0) { 'shown again' } else { 'could not show it (0x{0:X8})' -f $hr }))
+        if ($hr -eq 0) { $shown = $true }
+    }
+    $shown
+}
+
+# Puts a GlazeWM just started back the way $layout (Get-GlazeLayout) found the one before:
+# each window on its workspace, tiling or floating as it was, each monitor showing the
+# workspace it showed, and the focus where it was. Inside a workspace the windows keep
+# their order, but the splits are GlazeWM's default again.
+function Restore-GlazeLayout([string]$cli, $layout) {
+    $now = $null
+    for ($i = 0; $i -lt 50 -and -not $now; $i++) {
+        if (-not ($now = Get-GlazeLayout $cli)) { Start-Sleep -Milliseconds 200 }
+    }
+    if (-not $now) { Log 'GlazeWM layout: the new GlazeWM did not answer; windows stay where it put them'; return }
+    if (Show-OrphanedWindows $layout $now) {
+        Start-Sleep -Milliseconds 500
+        $now = Get-GlazeLayout $cli
+        if (-not $now) { return }
+    }
+    $cur = @{}
+    foreach ($w in $now.windows) { $cur[$w.handle] = $w }
+    $moved = 0
+    foreach ($old in $layout.windows) {
+        if (-not ($w = $cur[[long]$old.handle])) { continue }
+        if ($w.workspace -ne $old.workspace) {
+            & $cli command --id $w.id move --workspace $old.workspace 2>$null | Out-Null
+            $moved++
+        }
+        if ($old.state -eq 'floating' -and $w.state -eq 'tiling') { & $cli command --id $w.id set-floating 2>$null | Out-Null }
+        elseif ($old.state -eq 'tiling' -and $w.state -eq 'floating') { & $cli command --id $w.id set-tiling 2>$null | Out-Null }
+    }
+    # Each focus shows a workspace on its own monitor; the focused one goes last.
+    $shown = @($now.displayed)
+    foreach ($name in @($layout.displayed | Where-Object { $_ -ne $layout.focusedWorkspace }) + @($layout.focusedWorkspace)) {
+        if (-not $name -or ($shown -contains $name -and $name -ne $layout.focusedWorkspace)) { continue }
+        & $cli command focus --workspace $name 2>$null | Out-Null
+    }
+    if ($layout.focusedHandle -and ($f = $cur[[long]$layout.focusedHandle])) { & $cli command focus --container-id $f.id 2>$null | Out-Null }
+    Log "GlazeWM layout restored: $moved of $(@($layout.windows).Count) window(s) moved back to their workspace"
 }
 
 function Set-Animations([bool]$on) {

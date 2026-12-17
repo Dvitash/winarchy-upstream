@@ -50,6 +50,7 @@
   "gameHelper": true,
   "openOnHoveredMonitor": true,
   "glazewmManaged": true,
+  "glazewmBuild": "official",
   "focusFollowsCursor": true,
   "animations": {
     "enabled": false,

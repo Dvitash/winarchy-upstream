@@ -1,5 +1,5 @@
 {
-  "_help": "Programs the install would otherwise compile on every PC, built once by .github/workflows/prebuilt.yml from the source pinned here and published as a release. The workflow runs when this file changes and builds each entry that has no url yet; put the url and sha256 from its run summary here by hand, so an install never downloads something this file has not pinned. Bump rev to publish a new build of the same source. An entry without a url is built on the PC as before.",
+  "_help": "Programs the install would otherwise compile on every PC, built once by .github/workflows/prebuilt.yml from the source pinned here and published as a release. The workflow runs when this file changes and builds each entry that has no url yet; put the url and sha256 from its run summary here by hand, so an install never downloads something this file has not pinned. Bump rev to publish a new build of the same source. An entry without a url is built on the PC as before. glazewm-fork is the exception: Dvitash/glazewm's own release workflow publishes it (tag winarchy-<commit>, asset glazewm-windows-x64.zip), and it is never built on the PC; without a url the official GlazeWM runs.",
   "ttfx": {
     "source": "omacom/ttfx",
     "tag": "v0.3.3",
@@ -16,5 +16,13 @@
     "rev": 1,
     "url": "https://github.com/Brian-Zavala/winarchy/releases/download/prebuilt-glazewm-animations-v3.10.1-d76641418f96-1/glazewm-animations-3.10.1-d76641418f96-win-x64.zip",
     "sha256": "26662F78C7040E6F5DC84B33DD448117524B47526E2A01E24418C789FB1116E1"
+  },
+  "glazewm-fork": {
+    "source": "Dvitash/glazewm",
+    "commit": "ad0a2f0899f1ee588bcd877a80b80fd16527cc57",
+    "tag": "winarchy-ad0a2f0899f1ee588bcd877a80b80fd16527cc57",
+    "version": "3.10.1-winarchy",
+    "url": "https://github.com/Dvitash/glazewm/releases/download/winarchy-ad0a2f0899f1ee588bcd877a80b80fd16527cc57/glazewm-windows-x64.zip",
+    "sha256": "CBDD24C701A46379E4A4E8C9D8141C65761E7F50EBE4267DCBF0B28E0AD130D7"
   }
 }

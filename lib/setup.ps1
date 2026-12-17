@@ -461,6 +461,7 @@ function Install-Dependencies {
     Install-Prerequisites
     Install-Apps
     Install-Extras
+    Install-ForkStep
     [void](Update-Paths)
 }
 
@@ -609,12 +610,13 @@ function Start-Everything($p) {
     # What starts here inherits this PATH: the one from before the install's winget runs
     # would leave GlazeWM, Zebar and AutoHotkey without the tools installed just now.
     Update-ProcessPath
-    # The animation build is unsigned and built locally: Defender can quarantine it between
+    # The animation build and Winarchy's are unsigned: Defender can quarantine them between
     # Update-Paths and here. Re-detect so the official GlazeWM starts instead.
     # Apply again too, so the config and winarchy.ahk's restart guard stop pointing at it.
     if ($p.glazewm -and -not (Test-Path $p.glazewm)) {
         $why = if (Get-AnimationQuarantine) { 'Windows Defender removed it' } else { 'it is gone' }
-        Log "GlazeWM $($p.glazewm): $why; starting the official GlazeWM (animations back: winarchy animations allow)"
+        $back = if ($p.glazewm -like "$ForkRoot\*") { 'winarchy glazewm fork' } else { 'winarchy animations allow' }
+        Log "GlazeWM $($p.glazewm): $why; starting the official GlazeWM (back: $back)"
         Use-Lock { Invoke-Apply -NoRestart }
         $p = Get-Paths
     }

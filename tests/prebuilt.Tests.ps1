@@ -69,7 +69,14 @@ Describe 'The pinned sources' {
         $g.fallbackToolchain | Should -Be $cfg.animations.source.fallbackToolchain
     }
     It 'pins a url only together with its hash' {
-        foreach ($e in $m.ttfx, $m.'glazewm-animations') { [bool]$e.url | Should -Be ([bool]$e.sha256) }
+        foreach ($e in $m.ttfx, $m.'glazewm-animations', $m.'glazewm-fork') { [bool]$e.url | Should -Be ([bool]$e.sha256) }
+    }
+    It 'pins Winarchy''s GlazeWM to one immutable release of a full commit' {
+        $f = $m.'glazewm-fork'
+        $f.commit | Should -Match '^[0-9a-f]{40}$'
+        $f.tag | Should -Be "winarchy-$($f.commit)"
+        $f.url | Should -Be "https://github.com/$($f.source)/releases/download/$($f.tag)/glazewm-windows-x64.zip"
+        $f.sha256 | Should -Match '^[0-9A-F]{64}$'
     }
     It 'has a workflow that builds each entry' {
         $wf = Get-Content -Raw (Join-Path $root '.github\workflows\prebuilt.yml')

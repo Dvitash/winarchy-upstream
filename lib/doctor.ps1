@@ -65,11 +65,17 @@ function Invoke-Doctor([switch]$Fix) {
     $build = Get-AnimationBuild
     $running = Get-GlazeWmProcess | Select-Object -First 1
     if ($running) { $running = Get-GlazeWMPath $running $p }
-    $which = if ($p.glazewm -ne $p.glazewmOfficial) { "animation build $("$($build.commit)".PadRight(12).Substring(0, 12).Trim()) (experimental)" } else { 'official' }
-    & $check "GlazeWM build: $which" (-not $running -or $running -eq $p.glazewm) "the other build is running: winarchy apply"
+    $fork = Get-ForkBuild
+    $which = if ($p.glazewm -eq $p.glazewmOfficial) { 'official' }
+        elseif ($fork -and $p.glazewm -eq $fork.exe) { "Winarchy's $($fork.tag)" }
+        else { "animation build $("$($build.commit)".PadRight(12).Substring(0, 12).Trim()) (experimental)" }
+    & $check "GlazeWM build: $which" (-not $running -or $running -eq $p.glazewm) "another build is running: winarchy apply"
     if ((Get-Config).animations.enabled -and -not $build) {
         if (Get-AnimationQuarantine) { & $check 'window animations are on, but Windows Defender removed the animation build' $false 'winarchy animations allow (one admin prompt; no rebuild), or winarchy animations off' }
         else { & $check 'window animations are on, but the animation build is missing' $false 'winarchy animations build' }
+    }
+    if ((Get-Config).glazewmBuild -eq 'fork' -and -not $fork) {
+        & $check "glazewmBuild is fork, but Winarchy's GlazeWM is $(if (Get-ForkPin) { 'not installed' } else { 'not pinned (default/prebuilt.json)' }): the official one runs" $false 'winarchy glazewm fork'
     }
     # Only a signed binary in a secure folder may ask for uiAccess, so our own build can't:
     # Windows then hides every key from its hook while an elevated window is in front, and
@@ -77,9 +83,9 @@ function Invoke-Doctor([switch]$Fix) {
     # administrator. The admin game helper stands in for those keys, so it stops being
     # optional as soon as the animation build is the one running.
     if ($running -and $running -ne $p.glazewmOfficial -and -not (Get-GameHelper).task) {   # installed but stale: the check below says so
-        & $check 'workspace keys work over admin windows (animation build + game helper)' `
+        & $check 'workspace keys work over admin windows (unsigned GlazeWM build + game helper)' `
             ([bool](Test-GameHelperCurrent)) `
-            'winarchy game-setup (one admin prompt), or winarchy animations off'
+            'winarchy game-setup (one admin prompt), or the official GlazeWM (winarchy animations off / winarchy glazewm official)'
     }
     & $check 'Zebar (top bar)' ([bool](Get-Process zebar -ErrorAction SilentlyContinue)) 'winarchy.ahk restarts it within 5 s; else run: winarchy apply'
     if ($cfg.autoTiling.enabled) {

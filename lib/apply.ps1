@@ -255,7 +255,7 @@ function Write-AhkIni($p, $cfg) {
         paths  = [ordered]@{
             code = $Code; data = $Data; pack = $Pack; log = $LogFile; glazeConfig = $GlazeConfig
             ahk = $p.ahk; pwsh = $p.pwsh; powershell = $p.powershell
-            glazewm = $p.glazewm; glazewmCli = $p.glazewmCli; zebar = $p.zebar; flow = $p.flow
+            glazewm = $p.glazewm; glazewmCli = $p.glazewmCli; glazewmOfficial = $p.glazewmOfficial; zebar = $p.zebar; flow = $p.flow
             terminal = $terminal; wt = $p.wt; editor = $editor; files = $files
             browser = $browser; browserPrivate = $(if ($cfg.apps.browser -eq 'auto') { $p.browserPrivate } else { Get-BrowserPrivateFlag $browser })
             btop = $(if ($p.btopDir) { Join-Path $p.btopDir 'btop4win.exe' })
@@ -279,7 +279,7 @@ function Write-AhkIni($p, $cfg) {
             agentUsage = [int]($cfg.agentUsage.enabled -ne $false)
             # Omarchy's widget allows 30 s to an hour; the same bounds here.
             agentUsageSeconds = [Math]::Min(3600, [Math]::Max(30, [int]($cfg.agentUsage.refreshSeconds ?? 900)))
-            animations = [int]($p.glazewm -and $p.glazewm -ne $p.glazewmOfficial)
+            animations = [int]($p.glazewm -and $p.glazewm -eq (Join-Path $Data 'glazewm-animations\glazewm.exe'))
             gameMode = [int]($cfg.gameMode -ne $false)
             games = (@($cfg.games) | Where-Object { $_ }) -join '|'
             gameDirs = (@($cfg.gameDirs) | Where-Object { $_ }) -join '|'
@@ -590,7 +590,11 @@ function Set-Autostart($p, $cfg) {
         Remove-Item -LiteralPath $shot -Force
         Stop-ScreenshotWatcher
     }
-    # GlazeWM at login: the selected build (official, or the animation build).
+    Set-GlazeWMAutostart $p
+}
+
+# GlazeWM at login: the selected build (official, Winarchy's, or the animation build).
+function Set-GlazeWMAutostart($p) {
     $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
     $want = "`"$($p.glazewm)`""
     if ($p.glazewm -and (Get-ItemProperty $run -ErrorAction SilentlyContinue).GlazeWM -ne $want) {
@@ -974,9 +978,10 @@ function Invoke-Apply([switch]$MonitorsOnly, [switch]$NoRestart, [switch]$Respli
     Write-AhkIni $p $cfg
     try { Write-WebAppIni $p } catch { Log "web app keys FAILED: $($_.Exception.Message)" }
     Write-ZebarPack $p $cfg
-    # Window animations on/off switches between the official GlazeWM and the animation build.
+    # Window animations on/off and glazewmBuild switch between the official GlazeWM and the others.
     Switch-GlazeWM $p -NoRestart:$NoRestart
     Set-Autostart $p $cfg
+    Remove-StaleForkBuilds $p.glazewm
     Set-WindowsScreensaver $cfg
     try { Set-DisallowShaking $cfg } catch { Log "Aero Shake setting FAILED: $($_.Exception.Message)" }
     try { Set-MinimizeAnimationPolicy $cfg } catch { Log "minimize animation setting FAILED: $($_.Exception.Message)" }

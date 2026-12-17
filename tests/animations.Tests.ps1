@@ -36,6 +36,109 @@ Describe 'Window animations' {
         Mock Get-AnimationBuild { $null }
         (Get-SelectedGlazeWM $p).cli | Should -Be 'C:\official\cli\glazewm.exe'
     }
+    It 'selects Winarchy''s build when chosen and installed, animations first' {
+        $p = @{ glazewmOfficial = 'C:\official\glazewm.exe'; glazewmCliOfficial = 'C:\official\cli\glazewm.exe' }
+        Mock Get-AnimationBuild { @{ exe = 'C:\anim\glazewm.exe' } }
+        Mock Get-ForkBuild { @{ exe = 'C:\fork\glazewm.exe'; cli = 'C:\fork\cli\glazewm.exe' } }
+        Mock Get-Config { @{ animations = @{ enabled = $false }; glazewmBuild = 'fork' } }
+        (Get-SelectedGlazeWM $p).cli | Should -Be 'C:\fork\cli\glazewm.exe'
+        Mock Get-Config { @{ animations = @{ enabled = $true }; glazewmBuild = 'fork' } }
+        (Get-SelectedGlazeWM $p).exe | Should -Be 'C:\anim\glazewm.exe'
+        Mock Get-Config { @{ animations = @{ enabled = $false }; glazewmBuild = 'official' } }
+        (Get-SelectedGlazeWM $p).exe | Should -Be 'C:\official\glazewm.exe'
+        Mock Get-Config { @{ animations = @{ enabled = $false }; glazewmBuild = 'fork' } }
+        Mock Get-ForkBuild { $null }
+        (Get-SelectedGlazeWM $p).exe | Should -Be 'C:\official\glazewm.exe'
+    }
+}
+
+Describe 'Winarchy''s GlazeWM build' {
+    BeforeAll {
+        function New-ForkZip {
+            $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+            foreach ($f in 'glazewm.exe', 'glazewm-watcher.exe', 'cli\glazewm.exe', 'LICENSE.md') {
+                New-Item -ItemType Directory -Force (Split-Path (Join-Path $dir $f)) | Out-Null
+                Set-Content (Join-Path $dir $f) $f
+            }
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [IO.Compression.ZipFile]::CreateFromDirectory($dir, "$dir.zip")
+            "$dir.zip"
+        }
+    }
+    BeforeEach {
+        $ForkRoot = Join-Path $TestDrive 'fork'
+        Remove-Item -Recurse -Force $ForkRoot -ErrorAction SilentlyContinue
+        $commit = 'a' * 40
+        Mock Get-Prebuilt { @{ source = 'Dvitash/glazewm'; commit = $commit; tag = "winarchy-$commit"; url = 'https://x/glazewm-windows-x64.zip'; sha256 = 'AB' } }
+    }
+    It 'installs the pinned release into a folder of its own commit' {
+        $script:zipPath = New-ForkZip
+        Mock Save-PinnedFile { Copy-Item $script:zipPath $dest }
+        Get-ForkBuild | Should -BeNullOrEmpty
+        Install-ForkBuild
+        $b = Get-ForkBuild
+        $b.exe | Should -Be (Join-Path $ForkRoot "$commit\glazewm.exe")
+        Get-Content $b.cli | Should -Be 'cli\glazewm.exe'
+        Test-Path (Join-Path $ForkRoot "$commit\LICENSE.md") | Should -BeFalse
+    }
+    It 'does not count a build of another download (hash) or one missing a file' {
+        $script:zipPath = New-ForkZip
+        Mock Save-PinnedFile { Copy-Item $script:zipPath $dest }
+        Install-ForkBuild
+        Remove-Item (Join-Path $ForkRoot "$commit\glazewm-watcher.exe")
+        Get-ForkBuild | Should -BeNullOrEmpty
+        Install-ForkBuild
+        Mock Get-Prebuilt { @{ commit = $commit; url = 'u'; sha256 = 'CD' } }
+        Get-ForkBuild | Should -BeNullOrEmpty
+    }
+    It 'removes only earlier pins nothing runs from' {
+        foreach ($d in $commit, 'old1', 'old2') { New-Item -ItemType Directory -Force (Join-Path $ForkRoot $d) | Out-Null }
+        Mock Get-Process {}
+        Remove-StaleForkBuilds (Join-Path $ForkRoot 'old1\glazewm.exe')
+        @(Get-ChildItem $ForkRoot -Directory | ForEach-Object Name | Sort-Object) -join ',' | Should -Be "$commit,old1"
+    }
+}
+
+Describe 'GlazeWM switch keeps the layout' {
+    BeforeAll {
+        # A stand-in for the new GlazeWM's CLI: windows 11 and 22 both on workspace 1.
+        function fakecli {
+            $script:cliCalls.Add($args -join ' ')
+            $ws = @(
+                @{ name = '1'; isDisplayed = $true; hasFocus = $true; children = @(
+                    @{ type = 'window'; handle = 11; id = 'n11'; state = @{ type = 'tiling' } },
+                    @{ type = 'split'; children = @(@{ type = 'window'; handle = 22; id = 'n22'; state = @{ type = 'tiling' } }) }) }
+                @{ name = '6'; isDisplayed = $true; hasFocus = $false; children = @() })
+            switch ($args[1]) {
+                'workspaces' { @{ success = $true; data = @{ workspaces = $ws } } | ConvertTo-Json -Depth 10 }
+                'focused' { @{ success = $true; data = @{ focused = @{ type = 'window'; handle = 11; id = 'n11' } } } | ConvertTo-Json -Depth 5 }
+                default { '{"success":true}' }
+            }
+        }
+    }
+    BeforeEach { $script:cliCalls = [Collections.Generic.List[string]]::new() }
+    It 'moves each window back to its workspace, then shows and focuses what was' {
+        Mock Show-OrphanedWindows { $false }
+        $layout = [pscustomobject]@{
+            windows = @([pscustomobject]@{ handle = 11; workspace = '1'; state = 'tiling' }, [pscustomobject]@{ handle = 22; workspace = '3'; state = 'floating' }, [pscustomobject]@{ handle = 99; workspace = '2'; state = 'tiling' })
+            displayed = @('1', '7'); focusedWorkspace = '1'; focusedHandle = 22
+        }
+        Restore-GlazeLayout 'fakecli' $layout
+        $cmds = @($script:cliCalls | Where-Object { $_ -like 'command*' })
+        $cmds | Should -Be @(
+            'command --id n22 move --workspace 3',
+            'command --id n22 set-floating',
+            'command focus --workspace 7',
+            'command focus --workspace 1',
+            'command focus --container-id n22')
+    }
+    It 'gives the windows the old GlazeWM left cloaked to the new one, then moves them' {
+        $layout = [pscustomobject]@{ windows = @([pscustomobject]@{ handle = 33; workspace = '4'; state = 'tiling' }); displayed = @(); focusedWorkspace = $null; focusedHandle = $null }
+        Mock Show-OrphanedWindows { $true }
+        Mock Start-Sleep {}
+        Restore-GlazeLayout 'fakecli' $layout
+        Should -Invoke Show-OrphanedWindows -Times 1 -ParameterFilter { $now.windows.handle -contains 11 }
+    }
 }
 
 Describe 'Animation build and Defender' {

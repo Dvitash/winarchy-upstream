@@ -66,6 +66,10 @@
                                           window animations (experimental GlazeWM build);
                                           setup: tools + build + Defender exclusion + on;
                                           allow: exclude it from Defender (one admin prompt)
+  winarchy glazewm [fork|official|status]
+                                          which GlazeWM runs: Winarchy's own build (Dvitash/glazewm,
+                                          downloaded) or the official one; switching keeps every
+                                          window on its workspace
   winarchy autotile [on|off|toggle|status]
                                           Hyprland-style auto-tiling (dwindle emulation)
   winarchy config                      open your settings file
@@ -181,6 +185,7 @@ switch ($Verb) {
     'weather' { Update-Weather }
     'update-check' { Invoke-UpdateCheck }
     'animations' { Invoke-Animations $Arg }
+    'glazewm' { Invoke-GlazeWMBuild $Arg }
     'autotile' { Invoke-AutoTile $Arg }
     'taskbar' { Invoke-Taskbar $Arg }
     'bar' {
