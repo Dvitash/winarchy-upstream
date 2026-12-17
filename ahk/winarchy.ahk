@@ -177,9 +177,8 @@ if GameFocusGuard
     ForegroundHook := DllCall("SetWinEventHook", "uint", 0x0003, "uint", 0x0003, "ptr", 0
         , "ptr", CallbackCreate(OnForeground, "F", 7), "uint", 0, "uint", 0, "uint", 0, "ptr")  ; EVENT_SYSTEM_FOREGROUND
 OnExit UnhookForeground
-; GlazeWM ignores games, so it never hides one when you switch away from its workspace:
-; GameWorkspaceSync does (see "Games stay on their workspace"). Woken by focus changes and
-; by GlazeWM cloaking/uncloaking windows (hide_method: cloak) - only while a game is open.
+; GlazeWM cloaks windows on workspace switches. Follow fullscreen windows for the bar
+; and park ignored games ourselves (see "Games stay on their workspace").
 WorkspaceHooks := []
 LocalWorkspaces := Env("localWorkspaces", "0") = "1"
 if GameMode || LocalWorkspaces {
@@ -1272,6 +1271,8 @@ FullscreenWatch() {
     static lastHomeCheck := 0
     PerMonitorDpi()
     covered := CoveredMonitors()
+    if BarEnabled
+        SyncBarVisibility(covered)
     if LocalWorkspaces
         SyncFullscreenHomes(covered)
     if covered.Count || GameRunning() || D3DFullscreen()
@@ -1297,38 +1298,45 @@ FullscreenWatch() {
             GameWorkspaceSync()
         }
     }
-    DetectHiddenWindows true
     if !BarEnabled {                        ; off: close any bar Zebar (re)opened
+        DetectHiddenWindows true
         if WinExist(BarTitle)
             CloseBar()
-        return
-    }
-    for m, bar in BarWindows() {
-        try {
-            shown := WinGetStyle(bar.hwnd) & 0x10000000          ; WS_VISIBLE
-            if covered.Has(m) {
-                ; Hidden, not just put behind: a game in exclusive fullscreen and a
-                ; topmost bar take turns on screen (the bar blinks over the game).
-                if shown
-                    DllCall("ShowWindow", "ptr", bar.hwnd, "int", 0)  ; SW_HIDE
-            } else {
-                if !shown
-                    DllCall("ShowWindow", "ptr", bar.hwnd, "int", 8)  ; SW_SHOWNA
-                if !(WinGetExStyle(bar.hwnd) & 0x8)
-                    WinSetAlwaysOnTop 1, bar.hwnd
-            }
-        }
     }
 }
 
-; Bars hidden under a fullscreen window come back if this script exits.
+; Leave Zebar painted underneath fullscreen apps. When GlazeWM cloaks the app,
+; the desktop and bar appear in the same frame, without waking a hidden WebView.
+SyncBarVisibility(covered) {
+    global Games
+    prev := A_DetectHiddenWindows
+    DetectHiddenWindows true
+    for m, bar in BarWindows() {
+        try {
+            shown := WinGetStyle(bar.hwnd) & 0x10000000          ; WS_VISIBLE
+            cover := covered.Get(m, 0)
+            ; Exclusive games can fight even a lowered bar for the display.
+            if cover && (Games.Has(cover) || D3DFullscreen()) {
+                if shown
+                    DllCall("ShowWindow", "ptr", bar.hwnd, "int", 0)  ; SW_HIDE
+                continue
+            }
+            topmost := WinGetExStyle(bar.hwnd) & 0x8
+            if cover && topmost
+                DllCall("SetWindowPos", "ptr", bar.hwnd, "ptr", 1, "int", 0, "int", 0, "int", 0, "int", 0, "uint", 0x213) ; HWND_BOTTOM, no move, size, focus or owner change
+            else if !cover && !topmost
+                WinSetAlwaysOnTop 1, bar.hwnd
+            if !shown
+                DllCall("ShowWindow", "ptr", bar.hwnd, "int", 8)  ; SW_SHOWNA
+        }
+    }
+    DetectHiddenWindows prev
+}
+
 ShowHiddenBars(*) {
     global BarEnabled
-    if !BarEnabled
-        return
-    DetectHiddenWindows true
-    for m, bar in BarWindows()
-        try DllCall("ShowWindow", "ptr", bar.hwnd, "int", 8)
+    if BarEnabled
+        SyncBarVisibility(Map())
 }
 
 ; --- Windows stay put: no minimizing -------------------------------------------------
@@ -1910,12 +1918,24 @@ UnhookWorkspace(*) {
     WorkspaceHooks := []
 }
 
-; Focus changed or GlazeWM (un)cloaked a window: maybe a workspace switch. Nothing to do
-; unless a game is open; a burst of events (a switch cloaks every window) is one check.
+; Coalesce the cloak events from one switch. Don't run the full 400 ms watchdog
+; here: it also moves windows between workspaces and checks for display changes.
 OnWorkspaceEvent(hWinEventHook, event, hwnd, idObject, idChild, *) {
-    global Games, GameHome
-    if idObject = 0 && (Games.Count || GameHome.Count)
+    global Games, GameHome, FullscreenHomes
+    if idObject != 0
+        return
+    if event != 0x0003 && FullscreenHomes.Has(hwnd)
+        SetTimer RefreshWorkspaceBars, -1
+    if Games.Count || GameHome.Count
         SetTimer GameWorkspaceSync, -150
+}
+
+RefreshWorkspaceBars() {
+    global BarEnabled
+    if BarEnabled {
+        PerMonitorDpi()
+        SyncBarVisibility(CoveredMonitors())
+    }
 }
 
 GameWorkspaceSync(selected := "") {
