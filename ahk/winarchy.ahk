@@ -2922,13 +2922,17 @@ ScreenRecording() {
 
 ; indicators.json feeds the bar's indicator icons (this script is its only writer).
 WriteIndicators() {
-    global Pack, Awake, UacPending
+    global Pack, Awake, UacPending, GameHome
     static last := ""
     b := v => v ? "true" : "false"
     game := (g := GameWindow()) ? GameTitle(g) : ""
+    ; GlazeWM ignores games, so the bar would show their workspaces as empty.
+    homes := ""
+    for hwnd, ws in GameHome
+        homes .= (homes = "" ? "" : ",") '"' JsonEscape(ws) '"'
     json := '{"awake":' b(Awake) ',"nightlight":' b(NightlightOn()) ',"dnd":' b(DndProfile() > 0)
         . ',"recording":' b(ScreenRecording())
-        . ',"uac":"' JsonEscape(UacPending) '","game":"' JsonEscape(game) '"}'
+        . ',"uac":"' JsonEscape(UacPending) '","game":"' JsonEscape(game) '","gameWorkspaces":[' homes ']}'
     if json = last
         return
     try {

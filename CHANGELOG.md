@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fixed: `Super + 1..5` switched workspaces on the last monitor that had a focused window, not the one you were pointing at, so over an empty desktop the keys seemed to do nothing. They now act on the monitor under the mouse. `Super + F1..F10` picks its fullscreen slot the same way.
+- Fixed: a workspace holding only a windowed game (Roblox, say) showed as empty on the bar. GlazeWM leaves games alone, so it never listed them; the bar now marks a game's workspace as occupied.
 - Your own bar modules: a JavaScript module in `%USERPROFILE%\.glzr\zebar\omarchy\user.js` (beside `user.css`) is loaded by the bar and can add icons to it. It is never overwritten, and saving it reloads the bar.
 
 ## 0.1.57 — 2026-10-07

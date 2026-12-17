@@ -169,7 +169,11 @@
         return Number.isNaN(n) ? 99 : n;
       }
 
+      // Workspaces holding a game (indicators.json): GlazeWM ignores games, so it lists
+      // those workspaces without children.
+      let gameWorkspaces = new Set(), lastGlaze = null;
       function renderWorkspaces(glaze) {
+        lastGlaze = glaze;
         const el = $('workspaces');
         if (!glaze) { el.replaceChildren(); return; }
         const list = [...glaze.currentWorkspaces]
@@ -177,7 +181,7 @@
           .sort((a, b) => wsOrder(a) - wsOrder(b));
         // Elements are kept (not rebuilt) so the hover/focus transitions in bar.css can run.
         const bind = (b, ws) => {
-          b.classList.toggle('empty', !ws.children?.length && !ws.isDisplayed);
+          b.classList.toggle('empty', !ws.children?.length && !ws.isDisplayed && !gameWorkspaces.has(ws.name));
           b.classList.toggle('focused', !!ws.hasFocus);
           const text = ws.isDisplayed ? ICONS.activeWs : (ws.displayName ?? ws.name);
           if (b.textContent !== text) b.textContent = text;
@@ -633,7 +637,15 @@
           }
           themeVersion = status.themeVersion;
         },
-        'indicators.json': ind => { lastInd = ind; renderIndicators(ind); },
+        'indicators.json': ind => {
+          lastInd = ind;
+          renderIndicators(ind);
+          const games = new Set(ind?.gameWorkspaces ?? []);
+          if ([...games].join() !== [...gameWorkspaces].join()) {
+            gameWorkspaces = games;
+            if (lastGlaze) renderWorkspaces(lastGlaze);
+          }
+        },
         // Double-click transparency and the battery percentage (bar-state.json is written by
         // `menu.ahk bar-clear` / `battery-percentage`).
         'bar-state.json': barState => {
