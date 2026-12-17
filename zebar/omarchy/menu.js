@@ -165,10 +165,30 @@ async function open(again = false) {
 // starting this window (MarkOpenRequest). Zebar also closes and rebuilds every widget on any
 // monitor change - a game switching display mode - and a rebuilt menu that opened itself
 // took the game's focus, so the game minimized, the mode switched back, and round it went.
-const asked = async () => {
-  const r = await get('menu-open.json');
-  return !!r && Math.abs(Date.now() - r.at) < 15e3;
-};
+const fresh = r => !!r && Math.abs(Date.now() - r.at) < 15e3;
+const asked = async () => fresh(await get('menu-open.json'));
+// Why this page started: 'open' (asked), 'spare' (winarchy.ahk's MenuSpares, stamped in
+// menu-spare-open.json) or '' (Zebar rebuilt it). A spare started after an open on another
+// monitor is still a spare: only an open stamped after it opens it.
+async function started() {
+  const [o, s] = await Promise.all([get('menu-open.json'), get('menu-spare-open.json')]);
+  if (fresh(s) && !(fresh(o) && o.at > s.at)) return 'spare';
+  return fresh(o) ? 'open' : '';
+}
+// A spare: hide, load what the first open needs, and wait to be shown, so the first
+// Super+Space on this monitor skips starting a webview.
+async function standby() {
+  idle = true;
+  try {
+    await win().hide();
+  } catch (e) {
+    log(`menu: spare could not hide, closing: ${e}`);
+    return quit();
+  }
+  const [menu, f] = await Promise.all([shipped ?? get('menu.json'), flags ?? get('menu-flags.json'), restyle()]);
+  shipped ??= menu;
+  flags ??= f ?? {};
+}
 let waking = false;
 window.addEventListener('focus', async () => {
   if (closing) { wakeLater = true; return; }
@@ -992,6 +1012,9 @@ $('search').addEventListener('input', () => {
 });
 $('search').addEventListener('blur', () => setTimeout(() => !closing && $('search').focus(), 0));
 
-// A copy Zebar rebuilt by itself (see asked) closes for real while still blank.
-if (await asked()) await open();
+// A copy Zebar rebuilt by itself (see asked) closes for real while still blank; a spare
+// winarchy.ahk started hides and waits.
+const why = await started();
+if (why === 'open') await open();
+else if (why === 'spare') await standby();
 else { idle = true; quit(); }

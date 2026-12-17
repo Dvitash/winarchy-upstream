@@ -155,7 +155,8 @@ Describe 'Zebar pack' {
         $menuAhk | Should -Match '(?s)OpenPanel\(name.*MarkOpenRequest\(name\).*ShowHiddenWidget'
         $menuJs = Get-Content -Raw "$root\zebar\omarchy\menu.js"
         $menuJs | Should -Match "get\('menu-open\.json'\)"
-        $menuJs | Should -Match '(?m)^if \(await asked\(\)\) await open\(\);'
+        $menuJs | Should -Match "get\('menu-spare-open\.json'\)"
+        $menuJs | Should -Match "(?m)^if \(why === 'open'\) await open\(\);\r?\nelse if \(why === 'spare'\) await standby\(\);\r?\nelse \{ idle = true; quit\(\); \}"
         $panelJs = Get-Content -Raw "$root\zebar\omarchy\panel.js"
         $panelJs | Should -Match 'getJson\(`\$\{name\}-open\.json`\)'
         $panelJs | Should -Match 'asked\(\)\.then\(ok => \(ok \? start\(false\) : quit\(\)\)\)'

@@ -995,6 +995,41 @@ BarGuard() {
     }
     badSince := 0
     FixBarHeights()
+    MenuSpares()
+}
+
+; A hidden menu on every monitor, so the first Super+Space there shows a loaded page instead
+; of starting a webview (half a second, more on a busy PC). The hidden menus are closed when a
+; game shows up or the display changes (CloseHiddenWidgets); this brings them back once that
+; is over. menu-spare-open.json tells the new page to hide and wait (menu.js); a page Zebar
+; rebuilds by itself still closes. A monitor is tried once a minute at most, and not while a
+; menu was just asked for (menu.ahk may be starting one there).
+MenuSpares() {
+    global Zebar, DisplayPending
+    static tried := Map()
+    if DisplayPending || Busy() || GameOpen()
+        return
+    try if DateDiff(A_Now, FileGetTime(Env("pack") "\menu-open.json"), "Seconds") < 5
+        return
+    prev := A_DetectHiddenWindows
+    DetectHiddenWindows true
+    have := Map()
+    for hwnd in WinGetList(WidgetTitle("menu")) {
+        try {
+            WinGetPos &x, &y, &w, &h, hwnd
+            have[MonitorFromPoint(x + w // 2, y + h // 2)] := true
+        }
+    }
+    DetectHiddenWindows prev
+    stamped := false
+    loop MonitorGetCount() {
+        if have.Has(A_Index) || A_TickCount - tried.Get(A_Index, -60000) < 60000
+            continue
+        tried[A_Index] := A_TickCount
+        if !stamped
+            MarkOpenRequest("menu-spare"), stamped := true
+        try Run('"' Zebar '" start-widget-preset --pack omarchy --widget-name menu --preset m' MonitorPosition(A_Index), , "Hide")
+    }
 }
 
 ; A game or fullscreen window is in front, or was a moment ago: no new bar windows over it
