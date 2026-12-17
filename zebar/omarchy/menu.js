@@ -34,7 +34,8 @@ const focused = () => new Promise(r => {
   setTimeout(r, 300);
 });
 
-let menus = null;    // menu.json
+let menus = null;    // menu.json, plus the rows of menu-games.json when there is one
+let shipped = null;  // menu.json alone
 let index = null;    // index.json: themes + background groups (pickers only)
 let status = null;   // status.json: current theme + background
 let keys = null;     // parsed keybindings.txt
@@ -131,13 +132,26 @@ function reset() {
   typing = 0;
   closing = busy = false;
 }
+// menu-games.json (optional, written by a PC's own tooling, never by apply): { root: {row, after},
+// menus: {route: menu} }. Its row goes into the root menu after the row labelled `after`; its menus
+// are added beside the shipped ones. Read on every open, so a rewrite shows without a restart.
+function withExtra(base, extra) {
+  if (!base || !extra?.menus) return base;
+  const items = [...base.root.items];
+  if (extra.root?.row) {
+    const at = items.findIndex(i => i.label === extra.root.after);
+    items.splice(at < 0 ? items.length : at + 1, 0, extra.root.row);
+  }
+  return { ...base, ...extra.menus, root: { ...base.root, items } };
+}
 async function open(again = false) {
   idle = false;
   openedAt = Date.now();
   if (again) Promise.resolve(win().show()).catch(() => {});   // keep Tauri's state in step with menu.ahk's WinShow
-  let start;
+  let start, extra;
   // (A theme or font change while hidden: restyle swaps the generated sheets, when one changed.)
-  [start, menus] = await Promise.all([get('route.json'), menus ?? get('menu.json'), restyle()]);
+  [start, shipped, extra] = await Promise.all([get('route.json'), shipped ?? get('menu.json'), get('menu-games.json'), restyle()]);
+  menus = withExtra(shipped, extra);
   // Generated routes aren't in menu.json, so they need naming here or `menu.ahk open <x>`
   // silently falls back to root.
   const generated = r => ['background', 'theme', 'keys', 'font', 'apps', 'herdr-keys', 'agent', 'timezone'].includes(r)
