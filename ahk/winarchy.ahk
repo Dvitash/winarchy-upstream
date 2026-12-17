@@ -3435,6 +3435,14 @@ FocusFollowWatch() {
     ; onto the dimmed workspace.
     if hwnd = fg || Console.open && !ConsoleIndex(hwnd)
         return
+    ; Steam focuses its dropdown while the pointer is still over the bell.
+    ; Reactivating the owner on the way into a popup dismisses it.
+    if fg && DllCall("GetWindow", "ptr", fg, "uint", 4, "ptr") = hwnd {  ; GW_OWNER
+        try {
+            if (WinGetExStyle(fg) & 0x80) && (WinGetStyle(fg) & 0x80C00000) = 0x80000000  ; tool popup, no caption
+                return
+        }
+    }
     ; Activation can fail to take (foreground lock, GlazeWM re-asserting its focus):
     ; retry, but not on every tick.
     if hwnd = tried && A_TickCount - triedAt < 250
