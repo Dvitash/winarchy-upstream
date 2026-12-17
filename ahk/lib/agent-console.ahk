@@ -192,6 +192,24 @@ ConsoleLayout() {
         DllCall("SetWindowPos", "ptr", hwnd, "ptr", -1, "int", left, "int", t
             , "int", x + i * width // n - left, "int", height, "uint", 0x10) ; HWND_TOPMOST, SWP_NOACTIVATE
     }
+    ConsoleRaiseRow()
+}
+
+; Windows can accept the move but leave a background app below the shade.
+; Give only those windows focus to promote them, then return to the selected pane.
+ConsoleRaiseRow() {
+    SetWinDelay -1
+    selected := WinExist("A")
+    for hwnd in Console.members {
+        try {
+            if !(WinGetExStyle(hwnd) & 0x8) { ; WS_EX_TOPMOST
+                WinActivate(hwnd)
+                WinSetAlwaysOnTop(true, hwnd)
+            }
+        }
+    }
+    if ConsoleIndex(selected) && !WinActive(selected)
+        try WinActivate(selected)
 }
 
 ; Off every screen, but still shown (see the top of this file), and at the bottom of the
@@ -229,6 +247,9 @@ ConsoleWatch() {
     fg := WinExist("A")
     if ConsoleIndex(fg) {
         Console.last := fg
+        ; A focus switch can be refused until the console owns the foreground.
+        if A_TickCount - Console.openedAt < 1000
+            ConsoleRaiseRow()
         return
     }
     ; A console window closed and Windows handed focus to whatever was behind it.
