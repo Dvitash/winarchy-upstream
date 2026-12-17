@@ -57,7 +57,8 @@ switch verb {
     case "launcher": Send Env("flowHotkey", "!{Space}")
     ; Apps route: one AppsFolder AppID launches a desktop program or a Store app alike.
     case "run-app": try Run 'explorer.exe "shell:AppsFolder\' arg '"'
-    case "apps-refresh": OmarchyCmd("apps")
+    ; The widget reads apps.json again as soon as this command exits.
+    case "apps-refresh": ExitApp OmarchyCmdWait("app-index")
     ; Bar chevron flyout: arg is the target window's hwnd (windows.json).
     case "focus-window": try WinActivate("ahk_id " arg)
     case "catalog-refresh": OmarchyCmd("catalog")

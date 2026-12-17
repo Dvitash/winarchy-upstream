@@ -132,17 +132,13 @@ function reset() {
   typing = 0;
   closing = busy = false;
 }
-// menu-games.json (optional, written by a PC's own tooling, never by apply): { root: {row, after},
-// menus: {route: menu} }. Its row goes into the root menu after the row labelled `after`; its menus
-// are added beside the shipped ones. Read on every open, so a rewrite shows without a restart.
+// Only custom folders and Start apps belong in the launcher. Keep the shipped commands
+// available to direct shortcuts and `menu.ahk open tools`, outside the launcher's tree.
 function withExtra(base, extra) {
-  if (!base || !extra?.menus) return base;
-  const items = [...base.root.items];
-  if (extra.root?.row) {
-    const at = items.findIndex(i => i.label === extra.root.after);
-    items.splice(at < 0 ? items.length : at + 1, 0, extra.root.row);
-  }
-  return { ...base, ...extra.menus, root: { ...base.root, items } };
+  return {
+    ...base, ...extra?.menus, tools: base?.root,
+    root: { title: 'Search apps and games', items: extra?.root?.row ? [extra.root.row] : [] },
+  };
 }
 async function open(again = false) {
   idle = false;
@@ -303,18 +299,32 @@ window.addEventListener('blur', () => busy || idle || Date.now() - openedAt < 40
 $('scrim').onclick = () => busy || close();
 
 // ---------------------------------------------------------------- routes
-// Rebuild the Apps (apps-refresh) or Install/Remove (catalog-refresh) list behind the menu,
-// once per open: each is a PowerShell run, and walking the Install routes asked for one on
-// every step.
-function refresh(what) {
-  if (refreshed[what]) return;
-  refreshed[what] = true;
-  zebar.shellExec(AHK, [MENU, what]).catch(() => {});
+// Show the cached list immediately. Share an in-flight Start scan across rapid reopens,
+// but ignore results from an earlier session.
+let scanning = null;
+async function refreshApps(session) {
+  if (session.apps) return;
+  session.apps = true;
+  scanning ??= zebar.shellExec(AHK, [MENU, 'apps-refresh'])
+    .then(() => get('apps.json'))
+    .catch(e => { log(`App refresh failed: ${e}`); })
+    .finally(() => { scanning = null; });
+  const next = await scanning;
+  if (session !== refreshed || closing || idle) return;
+  session.complete = true;
+  if (next && apps?.apps?.length === next.apps.length &&
+      next.apps.every((a, i) => a.id === apps.apps[i].id && a.name === apps.apps[i].name)) return;
+  apps = next ?? apps;
+  pools.clear();
+  if (route === 'root' || route === 'apps') render(false, sel > 0 ? items[sel] : null);
 }
 async function load(name) {
   if (!flags) flags = (await get('menu-flags.json')) ?? {};
   pools.clear();   // whatever this loads may be newer than what the search last saw
-  if (menus?.[name]) prefetch();
+  if (name === 'root' || name === 'apps') {
+    apps ??= await get('apps.json');
+    refreshApps(refreshed);
+  } else if (name === 'tools' || shipped?.[name]) prefetch();
   // What prefetch is already fetching is used, not fetched a second time.
   else if (prefetching) await prefetching;
   if (name === 'background' || name === 'theme') {
@@ -323,22 +333,16 @@ async function load(name) {
     keys = parseKeys((await get('keybindings.txt', 'text')) ?? '');
   } else if (name === 'font') {
     [fonts, status] = await Promise.all([fonts ?? get('fonts.json'), get('status.json')]);
-  } else if (name === 'apps') {
-    apps ??= await get('apps.json');
-    // The list is only as current as the last apply, and installing something should show
-    // up without one. Rebuilding it takes about a second, far too long to open the route
-    // behind, so kick it off unawaited: this open uses the file on disk, the next one is
-    // current. (First ever open has no file yet, and renderList says so.)
-    refresh('apps-refresh');
   } else if (name === 'herdr-keys' && !herdrKeys) {
     herdrKeys = parseKeys((await get('herdr-keys.txt', 'text')) ?? '');
   } else if (name === 'agent') {
     defaults ??= await get('defaults.json');
   } else if (name === 'install' || name === 'remove' || name.startsWith('install-') || name.startsWith('remove-')) {
-    // Same deal as apps: show the file on disk now, and rebuild behind us so the next
-    // open knows about anything just installed or removed.
     catalog ??= await get('catalog.json');
-    refresh('catalog-refresh');
+    if (!refreshed.catalog) {
+      refreshed.catalog = true;
+      zebar.shellExec(AHK, [MENU, 'catalog-refresh']).catch(() => {});
+    }
   }
 }
 
@@ -503,10 +507,9 @@ function currentItems(r = route, q = $('search').value.trim()) {
     return [...rows, ...[...own, ...more].filter(i => matches(i.label, q))];
   }
   const m = menus?.[r];
-  const rows = (m?.items ?? []).filter(i => !i.when || flags?.[i.when]);
-  // Typing in a menu searches everything under it, not just the rows on screen: from Go,
-  // "clion" finds CLion in Apps. (A route asked for by the search itself is listed whole.)
   if (q && r === route) return search(r, q);
+  const rows = (m?.items ?? []).filter(i => !i.when || flags?.[i.when]);
+  if (r === 'root') return rows.concat(currentItems('apps', ''));
   return rows.filter(i => matches(i.label, q));
 }
 
@@ -589,9 +592,6 @@ function prefetch() {
   ]).then(([a, c, i, f, d]) => {
     apps ??= a; catalog ??= c; index ??= i; fonts ??= f; defaults ??= d;
     pools.clear();
-    // An app list more than a few minutes old may be missing something just installed:
-    // rebuild it behind us (this open searches the file on disk, the next one is current).
-    if (!apps || Date.now() - Date.parse(apps.generated) > 10 * 60e3) refresh('apps-refresh');
     if (!closing && !idle && menus?.[route] && $('search').value.trim()) render();
   });
   return prefetching;
@@ -600,11 +600,14 @@ function prefetch() {
 // ---------------------------------------------------------------- rendering
 // `entry`: the route (or background tab) was just opened, so select the current item,
 // place highlights without gliding and play the entry cascade. Typing only re-filters.
-function render(entry = false) {
+function render(entry = false, keep = null) {
   items = currentItems();
+  // A newly installed app can shift the row the user has already selected.
+  if (keep?.action?.[0] === 'run-app') sel = items.findIndex(i => i.action?.[1] === keep.action[1]);
   const card = $('card');
   const q = !!$('search').value.trim();
-  card.className = route === 'background' ? 'grid' : route === 'theme' ? 'flow' : isKeys(route) ? 'wide' : '';
+  card.className = route === 'background' ? 'grid' : route === 'theme' ? 'flow' : isKeys(route) ? 'wide'
+    : route === 'root' || route === 'apps' ? 'launcher' : '';
   document.body.classList.toggle('walls', route === 'background');
   $('list').classList.toggle('hidden', isPicker());
   $('grid').classList.toggle('hidden', route !== 'background');
@@ -634,9 +637,8 @@ function render(entry = false) {
 function renderList(entry) {
   const list = $('list');
   if (!items.length) {
-    // The apps route builds its list in the background on first open, so an empty one
-    // means "not written yet", not "nothing installed".
-    const note = route === 'apps' && !apps ? 'Building the app list… open Apps again in a moment'
+    const note = (route === 'root' || route === 'apps') && !apps
+      ? (refreshed.complete ? 'Could not load apps' : 'Loading apps…')
       : route.startsWith('install') && !catalog ? 'Building the catalog… open Install again in a moment'
       : route.startsWith('remove') && !catalog ? 'Building the catalog… open Remove again in a moment'
       : route.startsWith('remove') ? 'Nothing here to remove'

@@ -239,7 +239,7 @@ Describe 'The menu side' {
         $ahk | Should -Match '(?m)^\s+case "tui-add":'
         $ahk | Should -Match '(?m)^\s+case "tui-remove":'
     }
-    It 'offers Install and Remove from the root menu' {
+    It 'offers Install and Remove in the separate tools menu' {
         $menu = Get-Content -Raw "$root\zebar\omarchy\menu.json" | ConvertFrom-Json
         @($menu.root.items | Where-Object { $_.route -eq 'install' }).Count | Should -Be 1
         @($menu.root.items | Where-Object { $_.route -eq 'remove' }).Count | Should -Be 1

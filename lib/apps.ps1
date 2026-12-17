@@ -43,10 +43,9 @@ function Get-InstalledApps {
     @($out | Sort-Object @{ e = { $_.name } })
 }
 
-# Written by `winarchy apply`, and refreshed in the background every time the menu opens
-# the Apps route, so installing something shows up without re-applying.
+# Keep the JSON shape stable even when Start returns only one app.
 function Update-AppList {
-    $apps = Get-InstalledApps
+    $apps = @(Get-InstalledApps)
     Write-Json (Join-Path $Pack 'apps.json') ([ordered]@{ generated = (Get-Date).ToString('s'); apps = $apps })
     $apps
 }

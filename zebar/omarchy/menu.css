@@ -66,6 +66,7 @@ html, body {
 .walls #card, .landing #card { transition: opacity 180ms var(--ease), scale 320ms var(--spring), translate 320ms var(--spring), border-color 200ms; }
 .walls #card { scale: .96; translate: 0 10px; }
 #card.wide { width: 640px; }
+#card.launcher { width: min(540px, 92vw); max-height: min(80vh, calc(11 * var(--row) + 16px)); }
 #card.grid, #card.flow { width: min(1180px, 92vw); height: min(760px, 86vh); max-height: none; }
 
 .shown #scrim, .shown #card { opacity: 1; }

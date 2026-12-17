@@ -114,6 +114,7 @@ $AllLibs = 'common', 'detect', 'keys', 'render', 'themes', 'targets', 'journal',
 # seconds) load only the libraries they use: parsing all of them is a good part of a
 # second's start. tests\lazyload.Tests.ps1 walks each one. Every other verb loads the lot.
 $VerbLibs = @{
+    'app-index'     = @('common', 'apps')
     'audio'         = @('common', 'netpanel', 'audio')
     'network-state' = @('common', 'netpanel')
     'speedtest-run' = @('common', 'netpanel')
@@ -205,8 +206,8 @@ switch ($Verb) {
         if (-not $Arg) { "fonts: $($NerdFonts.Keys -join ', ')"; return }
         Use-Lock { $family = Install-NerdFont $Arg; [void](Update-FontList); Invoke-FontSet $family }
     }
-    # The Apps route's list; the menu refreshes it in the background each time it opens.
-    # Terminal apps get their Start entries first, so one installed any way shows up.
+    # Opening the launcher only reads Start. The full apps command also manages TUI shortcuts.
+    'app-index' { [void](Update-AppList) }
     'apps' {
         try { Sync-TuiShortcuts } catch { Log "terminal app shortcuts FAILED: $($_.Exception.Message)" }
         Update-AppList | ForEach-Object { $_.name }
