@@ -1,10 +1,8 @@
 ; Never activate an unused slot. Prefer this monitor, then a single match elsewhere.
 FocusFullscreenSlot(slot, *) {
     list := WorkspaceList(GlazeQuery("workspaces"))
-    monitor := "", target := "", matches := 0
-    for ws in list
-        if ws.focused
-            monitor := ws.monitor
+    target := "", matches := 0
+    monitor := (here := CursorWorkspace(list)) ? here.monitor : ""
     for ws in list {
         if !RegExMatch(ws.name, "^fs\d+-" slot "$")
             continue
@@ -32,6 +30,26 @@ WorkspaceCommand(cmd) {
     if sent
         return InStr(reply, '"success":true}') != 0
     return FullscreenCommand(cmd)
+}
+
+; The displayed workspace on the monitor under the mouse. GlazeWM keeps keyboard focus on
+; the last monitor with a focused window, so pointing at an empty desktop elsewhere leaves
+; the focused workspace behind; the number keys follow the pointer instead. Workspace
+; rects stop short of the bar and gaps, so the nearest one wins.
+CursorWorkspace(list) {
+    PerMonitorDpi()
+    DllCall("GetCursorPos", "int64*", &pt := 0)
+    x := pt << 32 >> 32, y := pt >> 32
+    best := 0, bestDist := 0
+    for ws in list {
+        if !ws.displayed
+            continue
+        dx := Max(ws.x - x, 0, x - (ws.x + ws.w)), dy := Max(ws.y - y, 0, y - (ws.y + ws.h))
+        dist := dx * dx + dy * dy
+        if !best || dist < bestDist
+            best := ws, bestDist := dist
+    }
+    return best
 }
 
 ; Number keys still address the five regular workspaces while a temporary one is active.

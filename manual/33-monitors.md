@@ -2,7 +2,7 @@
 
 Each monitor has five regular workspaces, numbered 1 through 5. With the default split, fullscreen apps and games get temporary workspaces on the same monitor, labeled `F1` through `F10`. Press `Super + F1` through `Super + F10` to switch to the matching workspace, or click its label on the bar. Unused slots stay closed. Winarchy blocks `F1` alone so it doesn't open Help. Leaving fullscreen returns the app to its original workspace. Maximized windows stay put.
 
-`Super + 1..5` switches workspaces on the focused monitor. Add `Shift` to move the window and follow it, or `Shift + Alt` to send it without switching. `Ctrl + Alt + Tab` focuses the next monitor (add `Shift` for the previous one).
+`Super + 1..5` switches workspaces on the monitor under the mouse, even over an empty desktop. Add `Shift` to move the window and follow it, or `Shift + Alt` to send it without switching. `Ctrl + Alt + Tab` focuses the next monitor (add `Shift` for the previous one).
 
 ### Your own split
 

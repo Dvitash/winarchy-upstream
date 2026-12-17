@@ -2831,16 +2831,13 @@ OpenMenu(route) {
 
 SwitchLocalWorkspace(kind, slot, *) {
     list := WorkspaceList(GlazeQuery("workspaces"))
-    for ws in list {
-        if ws.focused && (group := WorkspaceGroup(ws, list)) >= 0 {
-            name := group * 5 + slot
-            if kind != 1 && !WorkspaceCommand("move --workspace " name)
-                return
-            if kind != 3
-                SelectWorkspace(name)
-            return
-        }
-    }
+    if !(ws := CursorWorkspace(list)) || (group := WorkspaceGroup(ws, list)) < 0
+        return
+    name := group * 5 + slot
+    if kind != 1 && !WorkspaceCommand("move --workspace " name)
+        return
+    if kind != 3
+        SelectWorkspace(name)
 }
 
 Glaze(cmd) {
