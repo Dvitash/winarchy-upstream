@@ -1252,7 +1252,7 @@ FullscreenWatch() {
     ; Games and their workspaces (GameWorkspaceSync): the event hooks cover almost every
     ; switch, but going from a workspace that held only the game to an empty one cloaks
     ; nothing and may not move the focus. So also look now and then while a game is in
-    ; front, or while the desktop is (a game to bring back) - not on every 400ms tick.
+    ; front, or while the desktop is (a parked game may have returned to view).
     if GameHome.Count && A_TickCount - lastHomeCheck > 1500 {
         fg := WinExist("A"), fgCls := ""
         try fgCls := WinGetClass("A")
@@ -1541,7 +1541,7 @@ GameFocusLost(game, taker, idle) {
     }
     recent.Push(A_TickCount)
     tries[game] := recent
-    SetTimer(GiveFocusBack.Bind(game, admin), -150)
+    SetTimer(GiveFocusBack.Bind(game, taker, admin), -150)
 }
 
 ; Windows allowed to come in front of a game without it being taken back.
@@ -1549,15 +1549,22 @@ FocusMayCoverGame(hwnd, exe, cls) {
     global SsActive, UacClass
     if SsActive || (cls != "" && InStr(UacClass, cls))
         return true
+    ; The desktop can stay in front after a game minimizes itself. A launcher
+    ; or chat panel may also finish opening long after the shortcut was pressed.
+    if cls ~= "^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd)$"
+        || exe ~= "i)^(Discord|Flow\.Launcher|zebar)\.exe$"
+        return true
     name := RegExReplace(exe, "i)\.exe$")
     return name ~= "i)^(consent|GameBar|GameBarFTServer|GameBarPresenceWriter|gameoverlayui|gameoverlayui64|Playnite\.FullscreenApp|Playnite\.DesktopApp)$"
         || GameNames().Has(name)
         || MinimizeAllowedNames().Has(name)
 }
 
-GiveFocusBack(game, admin) {
-    global Games
-    if !DllCall("IsWindow", "ptr", game) || WinExist("A") = game
+GiveFocusBack(game, taker, admin) {
+    global Games, GameParked, LastPad
+    ; Don't undo a second focus change or input during the delay.
+    if !Games.Has(game) || GameParked.Has(game) || !DllCall("IsWindow", "ptr", game)
+        || WinExist("A") != taker || A_TimeIdlePhysical < 150 || A_TickCount - LastPad < 1500
         return
     if admin {
         if helper := GameHelper() {
@@ -1875,10 +1882,10 @@ OnWorkspaceEvent(hWinEventHook, event, hwnd, idObject, idChild, *) {
         SetTimer GameWorkspaceSync, -150
 }
 
-GameWorkspaceSync() {
+GameWorkspaceSync(selected := "") {
     global Games, GameHome, GameParked, FullscreenChanging
     if FullscreenChanging {                      ; a query is in flight: look again after
-        SetTimer GameWorkspaceSync, -300
+        SetTimer (selected != "" ? GameWorkspaceSync.Bind(selected) : GameWorkspaceSync), -300
         return
     }
     PruneGames()
@@ -1888,12 +1895,13 @@ GameWorkspaceSync() {
     try {
         json := GlazeQuery("workspaces")
         list := WorkspaceList(json)
-        shown := Map()
-        for w in list
+        shown := Map(), focused := ""
+        for w in list {
             shown[w.name] := w.displayed
-        fg := WinExist("A"), fgCls := ""
-        try fgCls := WinGetClass("A")
-        desktop := fgCls = "" || fgCls ~= "^(Progman|WorkerW)$"
+            if w.focused
+                focused := w.name
+        }
+        fg := WinExist("A")
         parked := false
         DetectHiddenWindows true
         for hwnd in Games
@@ -1916,22 +1924,22 @@ GameWorkspaceSync() {
                         parked := true
                     }
                     WmLog("game parked: " name " (left workspace " ws ")")
-                } else if !minimized && A_TickCount - GameParked[hwnd] > 1500 {
+                } else if !minimized && fg = hwnd && A_TickCount - GameParked[hwnd] > 1500 {
                     ; Brought back by hand (Alt+Tab, a click): follow it to its workspace.
                     GameParked.Delete(hwnd)
                     WmLog("game brought back: " name " -> workspace " ws)
                     Glaze("focus --workspace " ws)
-                    SetTimer GameShow.Bind(hwnd, true), -300
+                    SetTimer GameWorkspaceSync.Bind(ws), -300
                 }
             } else if GameParked.Has(hwnd) {
                 GameParked.Delete(hwnd)
                 GameShow(hwnd, true)
                 WmLog("game restored: " name " (workspace " ws " shown again)")
-            } else if desktop && fg != hwnd {
-                ; Its workspace is shown and nothing else is in front there: GlazeWM has
-                ; nothing of its own to focus on it, so the game gets it.
+            } else if selected = ws && focused = ws && fg != hwnd {
+                ; A visible workspace is not a request to take focus. Only an
+                ; explicit selection can reopen a game minimized on that workspace.
                 GameShow(hwnd, true)
-                desktop := false
+                selected := ""
             }
         }
         if parked
@@ -2175,7 +2183,7 @@ BluetoothStatus() {
     Run('"' Env("powershell", "powershell.exe") '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' Env("code") '\ps51\bluetooth.ps1"', , "Hide")
 }
 
-OnMenuCommand(wParam, *) {
+OnMenuCommand(wParam, lParam, *) {
     switch wParam {
         case 1: ToggleBar()
         case 2: ToggleGaps()
@@ -2197,6 +2205,7 @@ OnMenuCommand(wParam, *) {
         case 18: ToggleBar("on")
         case 19: ToggleBar("off")
         case 20: RestoreAll()
+        case 21: GameWorkspaceSync("fs" (lParam >> 16) "-" (lParam & 0xFFFF))
     }
 }
 
@@ -2828,7 +2837,7 @@ SwitchLocalWorkspace(kind, slot, *) {
             if kind != 1 && RunWait('"' GlazeCli '" command move --workspace ' name, , "Hide")
                 return
             if kind != 3
-                Glaze("focus --workspace " name)
+                SelectWorkspace(name)
             return
         }
     }

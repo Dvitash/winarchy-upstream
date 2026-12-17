@@ -182,7 +182,11 @@
           const text = ws.isDisplayed ? ICONS.activeWs : (ws.displayName ?? ws.name);
           if (b.textContent !== text) b.textContent = text;
           b.title = `Workspace ${ws.displayName ?? ws.name}`;
-          b.onclick = () => glaze.runCommand(`focus --workspace ${ws.name}`);
+          b.onclick = async () => {
+            await glaze.runCommand(`focus --workspace ${ws.name}`);
+            // An ignored game can be minimized on a slot that's already displayed.
+            if (ws.isDisplayed && !ws.children?.length && /^fs\d+-\d+$/.test(ws.name)) act('wm', ws.name);
+          };
         };
         syncList(el, list, ws => ws.name, ws => {
           const b = document.createElement('button');

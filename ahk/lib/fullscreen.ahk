@@ -15,10 +15,17 @@ FocusFullscreenSlot(slot, *) {
             break
         }
     }
-    if matches = 1 {
-        Glaze("focus --workspace " target)
-        SetTimer GameWorkspaceSync, -300
-    }
+    if matches = 1
+        SelectWorkspace(target)
+}
+
+; Selecting an already displayed slot doesn't generate a workspace transition.
+SelectWorkspace(name) {
+    global GameHome
+    if !GameHome.Count
+        return Glaze("focus --workspace " name)
+    if FullscreenCommand("focus --workspace " name)
+        GameWorkspaceSync(name)
 }
 
 ; Number keys still address the five regular workspaces while a temporary one is active.
@@ -80,7 +87,8 @@ SyncFullscreenHomes(covered) {
     try {
         for hwnd, entry in FullscreenHomes {
             live := DllCall("IsWindow", "ptr", hwnd)
-            if live && (DllCall("IsIconic", "ptr", hwnd) || IsCloaked(hwnd) || CoversBar(hwnd)) {
+            if live && (DllCall("IsIconic", "ptr", hwnd) || IsCloaked(hwnd) || CoversBar(hwnd)
+                || (!entry.managed && KeepGameSlot(hwnd))) {
                 entry.leaving := false
                 continue
             }
@@ -109,6 +117,25 @@ SyncFullscreenHomes(covered) {
     } finally {
         FullscreenChanging := false
     }
+}
+
+; Exclusive games can shrink their borderless window on each display switch.
+; Don't evict a game while it is in the background or still covers the screen
+; from the monitor origin in its topmost, frameless mode.
+KeepGameSlot(hwnd) {
+    global Games
+    if !Games.Has(hwnd)
+        return false
+    if !WinActive(hwnd)
+        return true
+    try {
+        if !(WinGetExStyle(hwnd) & 0x8) || WinGetStyle(hwnd) & 0xC40000
+            return false
+        WinGetPos &x, &y, &w, &h, hwnd
+        MonitorGet MonitorOfWindow(hwnd), &l, &t, &r, &b
+        return x = l && y = t && w >= (r - l) * 0.95 && h >= (b - t) * 0.95
+    }
+    return false
 }
 
 EnterFullscreenSpace(hwnd) {
@@ -189,8 +216,9 @@ LeaveFullscreenSpace(hwnd, entry, live) {
         if !entry.managed
             FullscreenCommand("update-workspace-config --workspace " ws.name " --keep-alive false")
         if ws.focused && (ws.empty || (entry.managed && live)) {
+            returnFocus := live && !entry.managed && WinActive(hwnd)
             FullscreenCommand("focus --workspace " entry.home)
-            if live && !entry.managed
+            if returnFocus
                 GameShow(hwnd, true)
         }
         break

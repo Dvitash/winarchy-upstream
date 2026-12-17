@@ -25,6 +25,8 @@ GlazeWM doesn't manage a game, so it wouldn't hide one either; Winarchy does. Sw
 
 That's also what keeps a streamed session (Sunshine or Apollo, with a virtual display replacing your monitors) from coming back black once the stream ends.
 
+Clicking the desktop or opening Discord leaves the game in the background. If it minimizes without a workspace switch, select its workspace again or click the gamepad icon.
+
 ### Closing a game
 
 `Super + W` or `Super + Q`, or right-click the gamepad icon in the bar. Doing it again within 15 seconds force-quits a game that doesn't close.

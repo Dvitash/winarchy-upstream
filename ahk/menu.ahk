@@ -496,8 +496,12 @@ SignalWm(name) {
         "ocr", 10, "nightlight", 11, "dnd", 12, "weather", 13, "activity", 14, "uac", 15,
         "game", 16, "game-close", 17, "bar-on", 18, "bar-off", 19, "restore-all", 20)
     DetectHiddenWindows true
-    if ids.Has(name) && (hwnd := WinExist("winarchy.ahk ahk_class AutoHotkey"))
+    if !(hwnd := WinExist("winarchy.ahk ahk_class AutoHotkey"))
+        return
+    if ids.Has(name)
         PostMessage 0x5555, ids[name], 0, , hwnd
+    else if RegExMatch(name, "^fs(\d+)-(\d+)$", &slot)
+        PostMessage 0x5555, 21, (Integer(slot[1]) << 16) | Integer(slot[2]), , hwnd
 }
 
 ; Open the menu widget on the monitor you're working on (see WorkingMonitor). Pressing the
